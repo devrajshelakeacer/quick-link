@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: quick-sync-v2
+    name: quicklink
     runtime: node
     rootDir: quick-sync-v2
     plan: free
