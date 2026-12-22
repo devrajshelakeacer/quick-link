@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  :root {
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  body {
+    background-color: #f4f3ef;
+    color: #111110;
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1 {
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    font-weight: 700;
+  }
+
+  h2 {
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    font-weight: 600;
+  }
+
+  h3 {
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "liga" 1;
+  }
+
+  .dark body {
+    background-color: #0e0e0d;
+    color: #f2f1ec;
+  }
+}
+
+.signal-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 16, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 16, 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.dark .signal-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(242, 241, 236, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 241, 236, 0.06) 1px, transparent 1px);
+}

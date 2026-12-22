@@ -1,0 +1,30 @@
+name = "quick-sync-worker"
+main = "api/src/index.ts"
+compatibility_date = "2025-01-15"
+
+# Cloudflare Durable Object for stateful room coordination & WebSocket signalling
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["RoomDurableObject"]
+
+# Cloudflare R2 bucket for temporary AES-256-GCM encrypted relay objects
+[[r2_buckets]]
+binding = "RELAY_BUCKET"
+bucket_name = "quick-sync-relay"
+
+[vars]
+SESSION_TTL_SECONDS = "600"
+RELAY_TTL_SECONDS = "900"
+MAX_RELAY_FILE_BYTES = "104857600"
+
+# Configure secrets via Wrangler (never commit values here):
+#   wrangler secret put RELAY_SIGNING_SECRET
+#   wrangler secret put ANALYTICS_ADMIN_KEY
+#   wrangler secret put TURN_URLS
+#   wrangler secret put TURN_USERNAME
+#   wrangler secret put TURN_CREDENTIAL
+#   wrangler secret put ALLOWED_ORIGINS

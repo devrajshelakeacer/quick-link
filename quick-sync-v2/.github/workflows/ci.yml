@@ -1,0 +1,30 @@
+name: Quick Sync v2 CI
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "quick-sync-v2/**"
+  pull_request:
+    paths:
+      - "quick-sync-v2/**"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: quick-sync-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run lint
+      - name: Run unit & integration tests
+        run: bun run test
+      - name: Build client & server bundles
+        run: bun run build

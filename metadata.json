@@ -1,0 +1,6 @@
+{
+  "name": "Quick Sync",
+  "description": "Your devices. One connection. Everything in sync. Fast, private, browser-based cross-device file, text, and link transfer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
