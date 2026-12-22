@@ -15,8 +15,10 @@ import {
   TrashIcon,
 } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 export const ReceivePage: React.FC = () => {
+  useDocumentMeta('Receive Transfers — Quick Link', 'Review, accept or decline, verify SHA-256 digests, and download incoming transfers safely.');
   const { connectedPeer, transfers, acceptIncomingTransfer, rejectIncomingTransfer, cancelTransfer, removeTransferItem, pushToast } = useQuickSync();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmUrl, setConfirmUrl] = useState<string | null>(null);

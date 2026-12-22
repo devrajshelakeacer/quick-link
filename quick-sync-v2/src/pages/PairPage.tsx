@@ -6,8 +6,10 @@ import { CodeInput } from '../components/CodeInput.tsx';
 import { DeviceIcon } from '../components/DeviceIcon.tsx';
 import { ArrowRightIcon, CheckIcon, CloseIcon, CopyIcon, RefreshIcon, ShieldAlertIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 export const PairPage: React.FC = () => {
+  useDocumentMeta('Pair Device — Quick Link', 'Pair two devices instantly with a temporary 6-character code or QR deep-link.');
   const {
     session, connectedPeer, pendingGuest, settings, signalState,
     startHostingSession, joinSession, approveGuest, rejectGuest, disconnectSession, pushToast,

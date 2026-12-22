@@ -1,6 +1,9 @@
 import React from 'react';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
-export const HelpPage: React.FC = () => (
+export const HelpPage: React.FC = () => {
+  useDocumentMeta('Help & Security — Quick Link', 'Learn how Quick Link secures WebRTC P2P and AES-256-GCM encrypted relay transfers.');
+  return (
   <div className="space-y-8 max-w-3xl">
     <div className="border-b border-[#111110] dark:border-[#F2F1EC] pb-5">
       <h1 className="text-3xl sm:text-4xl font-bold">Help &amp; Security</h1>
@@ -20,4 +23,5 @@ export const HelpPage: React.FC = () => (
       </section>
     ))}
   </div>
-);
+  );
+};

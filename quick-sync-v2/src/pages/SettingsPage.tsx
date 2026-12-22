@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import type { ThemeMode, TransferPreference } from '../../packages/shared/index.ts';
 import { TrashIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 export const SettingsPage: React.FC = () => {
+  useDocumentMeta('Settings — Quick Link', 'Configure device name, theme, transport preference, and local data privacy.');
   const { settings, updateSettings, wipeAllLocalData } = useQuickSync();
   const [name, setName] = useState(settings.deviceName);
 

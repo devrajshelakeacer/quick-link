@@ -4,18 +4,79 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111110" />
-    <meta name="description" content="Quick Link — Your devices. One connection. Everything in sync. Fast, private browser-to-browser file, media, text, and link transfer." />
+    <meta name="robots" content="index, follow" />
+    <meta
+      name="description"
+      content="Quick Link — Your devices. One connection. Everything in sync. Free browser-to-browser WebRTC file, media, text, and link transfer with SHA-256 verification and optional AES-256-GCM encrypted relay."
+    />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
+
+    <!-- Open Graph / Social -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Quick Link" />
+    <meta property="og:title" content="Quick Link — Your devices. One connection. Everything in sync." />
+    <meta
+      property="og:description"
+      content="Transfer files, media, plain text, and safe links directly between devices in the browser. Zero accounts, WebRTC DTLS encryption, and SHA-256 verification."
+    />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:image" content="%VITE_SITE_URL%/pwa-512x512.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Quick Link — Your devices. One connection. Everything in sync." />
+    <meta
+      name="twitter:description"
+      content="Fast, private browser-to-browser file, media, text, and link transfer over WebRTC DTLS with SHA-256 integrity checks."
+    />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/pwa-512x512.png" />
+
+    <!-- Icons & PWA Manifest -->
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+
     <title>Quick Link — Your devices. One connection. Everything in sync.</title>
+
+    <!-- Structured Data: WebSite (Google Site Name) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Quick Link",
+        "alternateName": ["QuickLink", "Quick Link P2P"],
+        "url": "%VITE_SITE_URL%/"
+      }
+    </script>
+
+    <!-- Structured Data: SoftwareApplication -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Quick Link",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Web Browser)",
+        "url": "%VITE_SITE_URL%/",
+        "image": "%VITE_SITE_URL%/pwa-512x512.png",
+        "description": "Free, zero-account browser-to-browser file, media, text, and link transfer app using WebRTC DTLS, QSYN v1 chunking, SHA-256 integrity verification, and optional AES-256-GCM encrypted relay fallback.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+
     <script>
       (function () {
         try {
@@ -28,6 +89,16 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 640px; margin: 48px auto; padding: 0 24px; font-family: sans-serif;">
+        <h1>Quick Link — Your devices. One connection. Everything in sync.</h1>
+        <p>
+          Transfer files, media, plain text, and safe links directly between browsers over WebRTC DTLS with SHA-256
+          verification and optional AES-256-GCM encrypted relay fallback. No account required.
+        </p>
+        <p>Enable JavaScript to pair devices and start transferring.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { DEFAULT_MAX_RELAY_BYTES, MAX_TEXT_LENGTH, formatBytes, validateShareUrl, type TransferMethod } from '../../packages/shared/index.ts';
 import { ArrowRightIcon, CloseIcon, FileClipIcon, RetryIcon, TrashIcon, UploadIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 type Tab = 'files' | 'text' | 'link';
 
 export const SendPage: React.FC = () => {
+  useDocumentMeta('Send Files, Text & Links — Quick Link', 'Send files, media, text snippets, or validated links directly over WebRTC P2P.');
   const { connectedPeer, activeMethod, webrtcPhase, rtcConfig, transfers, sendFiles, sendText, sendLink, cancelTransfer, retryTransfer, pushToast } = useQuickSync();
   const [tab, setTab] = useState<Tab>('files');
   const [files, setFiles] = useState<File[]>([]);

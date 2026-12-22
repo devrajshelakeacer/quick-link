@@ -4,8 +4,13 @@ import { DeviceIcon } from '../components/DeviceIcon.tsx';
 import { ArrowRightIcon, DirectBoltIcon, LockNodeIcon, ShieldVerifiedIcon } from '../components/Icons.tsx';
 import { SignalStage } from '../components/SignalStage.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 export const HomePage: React.FC = () => {
+  useDocumentMeta(
+    'Quick Link — Your devices. One connection. Everything in sync.',
+    'Free browser-to-browser WebRTC file, media, plain text, and link transfer with SHA-256 verification and optional AES-256-GCM encrypted relay.'
+  );
   const { settings, connectedPeer, activeMethod, webrtcPhase, recentDevices, sendFiles } = useQuickSync();
   const navigate = useNavigate();
 

@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { formatBytes } from '../../packages/shared/index.ts';
 import { TrashIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 export const HistoryPage: React.FC = () => {
+  useDocumentMeta('Transfer History — Quick Link', 'Local metadata-only transfer history stored in IndexedDB.');
   const { history, clearHistory } = useQuickSync();
   const [query, setQuery] = useState('');
 
