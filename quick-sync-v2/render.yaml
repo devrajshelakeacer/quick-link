@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: quick-sync-v2
     plan: free
-    buildCommand: npm install --no-audit --no-fund && npm run build
+    buildCommand: npm install --include=dev --no-audit --no-fund && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
