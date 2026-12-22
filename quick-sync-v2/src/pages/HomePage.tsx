@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Lock, ShieldCheck, Zap } from 'lucide-react';
 import { DeviceIcon } from '../components/DeviceIcon.tsx';
+import { ArrowRightIcon, DirectBoltIcon, LockNodeIcon, ShieldVerifiedIcon } from '../components/Icons.tsx';
 import { SignalStage } from '../components/SignalStage.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
 
@@ -9,12 +9,29 @@ export const HomePage: React.FC = () => {
   const { settings, connectedPeer, activeMethod, webrtcPhase, recentDevices, sendFiles } = useQuickSync();
   const navigate = useNavigate();
 
+  const capabilities = [
+    {
+      icon: DirectBoltIcon,
+      title: 'Direct WebRTC P2P',
+      desc: '64 KB QSYN v1 chunking over DTLS DataChannel with bounded 1 MB backpressure.',
+    },
+    {
+      icon: LockNodeIcon,
+      title: 'AES-256-GCM Fallback',
+      desc: 'Client-side encrypted relay with ephemeral keys and automatic post-delivery deletion.',
+    },
+    {
+      icon: ShieldVerifiedIcon,
+      title: 'SHA-256 Verified',
+      desc: 'Every file and text payload is cryptographically verified before completion.',
+    },
+  ];
+
   return (
-    <div className="space-y-12">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div className="lg:col-span-5 space-y-5">
-          <p className="font-mono text-xs uppercase tracking-widest text-[#FF4F17]">Zero-account cross-device sync</p>
-          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-[1.08]">
+    <div className="space-y-14">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="lg:col-span-5 space-y-6">
+          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-[1.06]">
             Your devices. One connection. Everything in sync.
           </h1>
           <p className="text-base text-[#5A5852] dark:text-[#9A988F] leading-relaxed">
@@ -26,7 +43,7 @@ export const HomePage: React.FC = () => {
               className="inline-flex items-center gap-2 bg-[#FF4F17] px-6 py-3 font-mono text-xs font-medium text-white hover:bg-[#E03F0C] min-h-[46px]"
             >
               {connectedPeer ? 'Send files' : 'Pair a device'}
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRightIcon className="w-4 h-4" />
             </Link>
             <Link
               to="/receive"
@@ -51,23 +68,23 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-6 border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-8">
-        {[
-          { icon: Zap, title: 'Direct WebRTC P2P', desc: '64 KB QSYN v1 chunking over DTLS DataChannel with bounded 1 MB backpressure.' },
-          { icon: Lock, title: 'AES-256-GCM Fallback', desc: 'Client-side encrypted relay with ephemeral keys and automatic post-delivery deletion.' },
-          { icon: ShieldCheck, title: 'SHA-256 Verified', desc: 'Every file and text payload is cryptographically checked before completion.' },
-        ].map(({ icon: Icon, title, desc }) => (
-          <div key={title} className="space-y-2">
-            <Icon className="w-5 h-5 text-[#FF4F17]" />
-            <h2 className="font-bold text-lg">{title}</h2>
-            <p className="text-sm text-[#5A5852] dark:text-[#9A988F]">{desc}</p>
+      {/* Hairline-ruled architectural capability ledger (Unslop: no uniform card boxes or eyebrow labels) */}
+      <section className="border-t border-[#111110] dark:border-[#F2F1EC] divide-y divide-[#D6D3CB] dark:divide-[#2D2C27]">
+        {capabilities.map(({ icon: Icon, title, desc }, i) => (
+          <div key={title} className="py-5 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-baseline">
+            <div className="sm:col-span-1 font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">0{i + 1}</div>
+            <div className="sm:col-span-4 flex items-center gap-3">
+              <Icon className="w-5 h-5 text-[#FF4F17] shrink-0" />
+              <h2 className="font-semibold text-base">{title}</h2>
+            </div>
+            <p className="sm:col-span-7 text-sm text-[#5A5852] dark:text-[#9A988F] leading-relaxed">{desc}</p>
           </div>
         ))}
       </section>
 
       {recentDevices.length > 0 && (
-        <section className="space-y-3 border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-8">
-          <h2 className="font-bold text-xl">Recent devices</h2>
+        <section className="space-y-4 border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-8">
+          <h2 className="font-semibold text-xl">Recent devices</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {recentDevices.slice(0, 6).map((d) => (
               <div key={d.id} className="flex items-center gap-3 border border-[#D6D3CB] dark:border-[#2D2C27] bg-white dark:bg-[#171715] p-4">

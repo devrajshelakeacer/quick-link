@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, UploadCloud } from 'lucide-react';
 import type { PeerInfo, TransferMethod } from '../../packages/shared/index.ts';
 import { detectDeviceType } from '../services/device.ts';
 import { DeviceIcon } from './DeviceIcon.tsx';
+import { PlusIcon, UploadIcon } from './Icons.tsx';
 
 interface Props {
   localName: string;
@@ -34,12 +34,12 @@ export const SignalStage: React.FC<Props> = ({ localName, connectedPeer, activeM
       }`}
     >
       <div className="pointer-events-none absolute top-3.5 left-4 font-mono text-[11px] text-[#5A5852] dark:text-[#9A988F]">
-        {connectedPeer ? `${activeMethod === 'webrtc-p2p' && webrtcConnected ? 'DIRECT WEBRTC' : 'ENCRYPTED RELAY'} · ${connectedPeer.deviceName}` : 'SPATIAL LINK STAGE'}
+        {connectedPeer ? `${activeMethod === 'webrtc-p2p' && webrtcConnected ? 'DIRECT WEBRTC' : 'ENCRYPTED RELAY'} · ${connectedPeer.deviceName}` : 'QUICK LINK STAGE'}
       </div>
 
       {dragging ? (
         <div className="text-center px-6">
-          <UploadCloud className="mx-auto w-8 h-8 text-[#FF4F17]" />
+          <UploadIcon className="mx-auto w-8 h-8 text-[#FF4F17]" />
           <p className="mt-2 font-semibold">{connectedPeer ? `Drop to send to ${connectedPeer.deviceName}` : 'Drop to open Send'}</p>
         </div>
       ) : (
@@ -59,7 +59,7 @@ export const SignalStage: React.FC<Props> = ({ localName, connectedPeer, activeM
                   : 'border-dashed border-[#5A5852] dark:border-[#9A988F] text-[#5A5852] dark:text-[#9A988F] group-hover:border-[#FF4F17] group-hover:text-[#FF4F17]'
               }`}
             >
-              {connectedPeer ? <DeviceIcon type={connectedPeer.deviceType} className="w-6 h-6" /> : <Plus className="w-6 h-6" />}
+              {connectedPeer ? <DeviceIcon type={connectedPeer.deviceType} className="w-6 h-6" /> : <PlusIcon className="w-6 h-6" />}
             </div>
             <span className={`font-mono text-[11px] max-w-[120px] truncate ${connectedPeer ? 'text-[#FF4F17]' : 'text-[#5A5852] dark:text-[#9A988F]'}`}>
               {connectedPeer ? connectedPeer.deviceName : 'Pair peer'}

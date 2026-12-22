@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ArrowDownLeft, ArrowUpRight, Clock, Home, QrCode, Zap } from 'lucide-react';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { HistoryClockIcon, HomeIcon, PairQrIcon, ReceiveArrowIcon, SendArrowIcon } from './Icons.tsx';
 import { ToastRegion } from './ToastRegion.tsx';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -17,22 +17,25 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   ];
 
   const mobileTabs = [
-    { to: '/', label: 'Home', icon: Home },
-    { to: '/pair', label: 'Pair', icon: QrCode },
-    { to: '/send', label: 'Send', icon: ArrowUpRight },
-    { to: '/receive', label: 'Receive', icon: ArrowDownLeft, count: incomingPendingCount },
-    { to: '/history', label: 'History', icon: Clock },
+    { to: '/', label: 'Home', icon: HomeIcon },
+    { to: '/pair', label: 'Pair', icon: PairQrIcon },
+    { to: '/send', label: 'Send', icon: SendArrowIcon },
+    { to: '/receive', label: 'Receive', icon: ReceiveArrowIcon, count: incomingPendingCount },
+    { to: '/history', label: 'History', icon: HistoryClockIcon },
   ];
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F3EF] text-[#111110] dark:bg-[#0E0E0D] dark:text-[#F2F1EC]">
-      <header className="sticky top-0 z-30 h-14 md:h-16 border-b border-[#D6D3CB] dark:border-[#2D2C27] bg-[#F4F3EF] dark:bg-[#0E0E0D]">
-        <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-6 px-5 sm:px-8">
-          <Link to="/" className="flex items-center gap-2 font-bold text-lg tracking-tight whitespace-nowrap shrink-0">
-            <span className="flex h-7 w-7 items-center justify-center bg-[#FF4F17] text-white">
-              <Zap className="w-4 h-4" />
-            </span>
-            Quick Sync
+      <header className="sticky top-0 z-30 h-[60px] md:h-[68px] border-b border-[#D6D3CB] dark:border-[#2D2C27] bg-[#F4F3EF] dark:bg-[#0E0E0D]">
+        <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-4 md:gap-6 px-5 sm:px-8">
+          <Link to="/" className="flex items-center shrink-0" aria-label="Quick Link home">
+            <img
+              src="/quicklink-wordmark.png"
+              alt="Quick Link"
+              className="h-10 md:h-11 w-auto block"
+              width={151}
+              height={44}
+            />
           </Link>
           <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-sm font-medium text-[#5A5852] dark:text-[#9A988F]">
             {navLinks.map((item) => (
@@ -49,7 +52,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </nav>
           <Link
             to={connectedPeer ? '/device' : '/pair'}
-            className={`inline-flex items-center justify-center px-4 py-2 font-mono text-xs font-medium min-h-[40px] whitespace-nowrap shrink-0 transition-colors ${
+            className={`inline-flex items-center justify-center px-3.5 py-1.5 font-mono text-[11px] font-medium min-h-[34px] md:min-h-[36px] whitespace-nowrap shrink-0 transition-colors ${
               connectedPeer
                 ? 'bg-[#FF4F17] text-white hover:bg-[#E03F0C]'
                 : 'bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] hover:bg-[#FF4F17] dark:hover:bg-[#FF4F17] dark:hover:text-white'
@@ -64,7 +67,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       <footer className="hidden md:block border-t border-[#D6D3CB] dark:border-[#2D2C27] py-6">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between px-8 font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">
-          <p>Quick Sync v2 — Your devices. One connection. Everything in sync.</p>
+          <p>Quick Link — Your devices. One connection. Everything in sync.</p>
           <div className="flex gap-5">
             <Link to="/help">Privacy &amp; Security</Link>
             <Link to="/settings">Settings</Link>

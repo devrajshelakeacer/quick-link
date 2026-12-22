@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import type { ThemeMode, TransferPreference } from '../../packages/shared/index.ts';
+import { TrashIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
 
 export const SettingsPage: React.FC = () => {
@@ -42,7 +42,7 @@ export const SettingsPage: React.FC = () => {
 
       <section className="border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-6">
         <button type="button" onClick={() => void wipeAllLocalData()} className="inline-flex items-center gap-2 border border-[#DC2626] px-5 py-2.5 font-mono text-xs text-[#DC2626] min-h-[44px]">
-          <Trash2 className="w-4 h-4" /> Wipe all local Quick Sync data
+          <TrashIcon className="w-4 h-4" /> Wipe all local Quick Link data
         </button>
       </section>
     </div>

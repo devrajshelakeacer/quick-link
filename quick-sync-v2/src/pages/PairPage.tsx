@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { ArrowRight, Check, Copy, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import { formatCountdown, normalizePairingCode } from '../../packages/shared/index.ts';
 import { CodeInput } from '../components/CodeInput.tsx';
 import { DeviceIcon } from '../components/DeviceIcon.tsx';
+import { ArrowRightIcon, CheckIcon, CloseIcon, CopyIcon, RefreshIcon, ShieldAlertIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
 
 export const PairPage: React.FC = () => {
@@ -108,7 +108,7 @@ export const PairPage: React.FC = () => {
       {pendingGuest && (
         <div role="alertdialog" aria-labelledby="approval-heading" className="border-2 border-[#FF4F17] bg-white dark:bg-[#171715] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="w-6 h-6 text-[#FF4F17] shrink-0" />
+            <ShieldAlertIcon className="w-6 h-6 text-[#FF4F17] shrink-0" />
             <div>
               <h2 id="approval-heading" className="font-bold text-lg">Incoming pairing request</h2>
               <p className="text-sm text-[#5A5852] dark:text-[#9A988F]">
@@ -144,12 +144,12 @@ export const PairPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <section className="lg:col-span-7 space-y-5">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-bold text-xl">Session ticket</h2>
+            <h2 className="font-semibold text-xl">Session ticket</h2>
             {session && <span className="font-mono text-xs tabular-nums text-[#5A5852] dark:text-[#9A988F]">TTL {formatCountdown(remainingMs)}</span>}
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-7 border border-[#D6D3CB] dark:border-[#2D2C27] bg-white dark:bg-[#171715] p-6">
             <div className="flex h-52 w-52 shrink-0 items-center justify-center bg-white p-3 border border-[#111110]">
-              {qrDataUrl ? <img src={qrDataUrl} alt="Quick Sync pairing QR" className="h-full w-full object-contain" /> : <span className="font-mono text-xs text-[#5A5852] text-center">{isStarting ? 'Generating…' : session?.role === 'guest' ? 'Joined as guest' : 'Click Refresh'}</span>}
+              {qrDataUrl ? <img src={qrDataUrl} alt="Quick Link pairing QR" className="h-full w-full object-contain" /> : <span className="font-mono text-xs text-[#5A5852] text-center">{isStarting ? 'Generating…' : session?.role === 'guest' ? 'Joined as guest' : 'Click Refresh'}</span>}
             </div>
             <div className="flex-1 space-y-5 w-full">
               <div className="text-center sm:text-left">
@@ -158,7 +158,7 @@ export const PairPage: React.FC = () => {
                   <span className="font-mono text-3xl sm:text-5xl font-semibold tracking-[0.14em] tabular-nums">{session?.pairingCode ?? '------'}</span>
                   {session && (
                     <button type="button" onClick={() => void copyCode()} aria-label="Copy pairing code" className="flex h-11 w-11 items-center justify-center border border-[#D6D3CB] dark:border-[#2D2C27]">
-                      {copied ? <Check className="w-4 h-4 text-[#16A34A]" /> : <Copy className="w-4 h-4" />}
+                      {copied ? <CheckIcon className="w-4 h-4 text-[#16A34A]" /> : <CopyIcon className="w-4 h-4" />}
                     </button>
                   )}
                 </div>
@@ -168,11 +168,11 @@ export const PairPage: React.FC = () => {
               </div>
               <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
                 <button type="button" disabled={isStarting} onClick={() => { setIsStarting(true); void startHostingSession().finally(() => setIsStarting(false)); }} className="inline-flex items-center gap-2 border border-[#111110] dark:border-[#F2F1EC] px-4 py-2 font-mono text-xs min-h-[42px] disabled:opacity-40">
-                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                  <RefreshIcon className="w-3.5 h-3.5" /> Refresh
                 </button>
                 {session && (
                   <button type="button" onClick={() => void disconnectSession()} className="inline-flex items-center gap-2 px-4 py-2 font-mono text-xs text-[#DC2626] min-h-[42px]">
-                    <X className="w-3.5 h-3.5" /> Cancel session
+                    <CloseIcon className="w-3.5 h-3.5" /> Cancel session
                   </button>
                 )}
               </div>
@@ -182,14 +182,14 @@ export const PairPage: React.FC = () => {
 
         <section className="lg:col-span-5 space-y-5">
           <div>
-            <h2 className="font-bold text-xl">Join another device</h2>
+            <h2 className="font-semibold text-xl">Join another device</h2>
             <p className="mt-1 text-sm text-[#5A5852] dark:text-[#9A988F]">Type or paste the 6-character code shown on the host device.</p>
           </div>
           <form onSubmit={(e) => void handleJoin(e)} className="space-y-4">
             <CodeInput value={joinCode} onChange={setJoinCode} disabled={isJoining} />
             <button type="submit" disabled={isJoining || normalizePairingCode(joinCode).length !== 6} className="w-full flex items-center justify-between bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] px-5 py-3.5 font-mono text-xs font-medium min-h-[48px] disabled:opacity-35 hover:bg-[#FF4F17] dark:hover:bg-[#FF4F17] dark:hover:text-white">
               <span>{isJoining ? 'Connecting…' : 'Connect to peer'}</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRightIcon className="w-4 h-4" />
             </button>
           </form>
         </section>

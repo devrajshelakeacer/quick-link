@@ -45,7 +45,7 @@ describe('Quick Sync v2 API, WebSocket & Relay Integration', () => {
     handles.push(handle);
 
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
-    expect(health.service).toBe('quick-sync-v2');
+    expect(health.service).toBe('quick-link');
 
     // Cross-origin denied & analytics locked by default
     expect((await fetch(`${baseUrl}/api/health`, { headers: { Origin: 'https://evil.example' } })).status).toBe(403);

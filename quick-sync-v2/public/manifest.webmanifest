@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Quick Link",
+  "short_name": "Quick Link",
+  "description": "Your devices. One connection. Everything in sync. Fast, private browser-to-browser file, media, text, and link transfer.",
+  "theme_color": "#111110",
+  "background_color": "#F4F3EF",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

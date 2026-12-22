@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Unplug } from 'lucide-react';
 import { formatBytes } from '../../packages/shared/index.ts';
 import { DeviceIcon } from '../components/DeviceIcon.tsx';
+import { DisconnectIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
 
 export const DevicePage: React.FC = () => {
@@ -29,7 +29,7 @@ export const DevicePage: React.FC = () => {
           </div>
         </div>
         <button type="button" onClick={() => void disconnectSession()} className="inline-flex items-center gap-2 border border-[#DC2626] px-4 py-2 font-mono text-xs text-[#DC2626] min-h-[42px]">
-          <Unplug className="w-4 h-4" /> Disconnect
+          <DisconnectIcon className="w-4 h-4" /> Disconnect
         </button>
       </div>
 

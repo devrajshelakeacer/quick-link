@@ -7,10 +7,10 @@ instance
   .mountFrontend()
   .then(() => {
     instance.server.listen(PORT, '0.0.0.0', () => {
-      console.log(`Quick Sync v2 listening on http://localhost:${PORT}`);
+      console.log(`Quick Link listening on http://localhost:${PORT}`);
     });
   })
   .catch((err) => {
-    console.error('Failed to start Quick Sync v2:', err);
+    console.error('Failed to start Quick Link:', err);
     process.exit(1);
   });

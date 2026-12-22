@@ -4,7 +4,7 @@ export const HelpPage: React.FC = () => (
   <div className="space-y-8 max-w-3xl">
     <div className="border-b border-[#111110] dark:border-[#F2F1EC] pb-5">
       <h1 className="text-3xl sm:text-4xl font-bold">Help &amp; Security</h1>
-      <p className="mt-1 text-sm text-[#5A5852] dark:text-[#9A988F]">How Quick Sync protects your transfers and privacy.</p>
+      <p className="mt-1 text-sm text-[#5A5852] dark:text-[#9A988F]">How Quick Link protects your transfers and privacy.</p>
     </div>
 
     {[
@@ -15,7 +15,7 @@ export const HelpPage: React.FC = () => (
       ['Metadata-only local history', 'IndexedDB stores transfer metadata only—never file contents, text snippets, or URLs. Session tokens stay strictly in memory.'],
     ].map(([title, body]) => (
       <section key={title} className="space-y-1.5 border-b border-[#D6D3CB] dark:border-[#2D2C27] pb-5">
-        <h2 className="font-bold text-lg">{title}</h2>
+        <h2 className="font-semibold text-lg">{title}</h2>
         <p className="text-sm text-[#5A5852] dark:text-[#9A988F] leading-relaxed">{body}</p>
       </section>
     ))}

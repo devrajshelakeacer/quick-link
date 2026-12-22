@@ -124,7 +124,7 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
-      service: 'quick-sync-v2',
+      service: 'quick-link',
       uptimeSeconds: Math.floor(process.uptime()),
       activeRooms: roomManager.activeRoomCount,
       relayObjects: relayStorage.activeObjectCount,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import { formatBytes } from '../../packages/shared/index.ts';
+import { TrashIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
 
 export const HistoryPage: React.FC = () => {
@@ -18,7 +18,7 @@ export const HistoryPage: React.FC = () => {
         </div>
         {history.length > 0 && (
           <button type="button" onClick={() => void clearHistory()} className="inline-flex items-center gap-2 border border-[#DC2626] px-4 py-2 font-mono text-xs text-[#DC2626] min-h-[42px]">
-            <Trash2 className="w-3.5 h-3.5" /> Clear history
+            <TrashIcon className="w-3.5 h-3.5" /> Clear history
           </button>
         )}
       </div>
