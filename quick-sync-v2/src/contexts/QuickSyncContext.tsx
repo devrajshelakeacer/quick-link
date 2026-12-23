@@ -696,7 +696,10 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const handleSignalMessage = useCallback(
     async (msg: SignalServerMessage) => {
       if (msg.type === 'room:joined') {
+        peersRef.current = msg.peers;
         setPeers(msg.peers);
+        const updatedSession = sessionRef.current ? { ...sessionRef.current, status: msg.status, expiresAt: msg.expiresAt } : null;
+        if (updatedSession) sessionRef.current = updatedSession;
         setSession((prev) => (prev ? { ...prev, status: msg.status, expiresAt: msg.expiresAt } : prev));
         if (msg.status === 'paired' && msg.peers.length >= 2) {
           void startE2eeHandshake();
@@ -708,13 +711,16 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (msg.type === 'pairing:request') {
         setPendingGuest(msg.guest);
+        if (sessionRef.current) sessionRef.current = { ...sessionRef.current, status: 'awaiting-approval' };
         setSession((prev) => (prev ? { ...prev, status: 'awaiting-approval' } : prev));
         pushToast({ tone: 'info', message: `${msg.guest.deviceName} wants to pair.` });
         return;
       }
       if (msg.type === 'pairing:approved') {
         setPendingGuest(null);
+        peersRef.current = msg.peers;
         setPeers(msg.peers);
+        if (sessionRef.current) sessionRef.current = { ...sessionRef.current, status: 'paired' };
         setSession((prev) => (prev ? { ...prev, status: 'paired' } : prev));
         const remote = msg.peers.find((p) => p.peerId !== sessionRef.current?.peerId);
         if (remote) {
@@ -732,13 +738,17 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         resetE2ee();
         signallingRef.current?.disconnect();
         webrtcRef.current?.close();
+        sessionRef.current = null;
+        peersRef.current = [];
         setSession(null);
         setPeers([]);
         pushToast({ tone: 'error', message: msg.reason || 'Pairing request declined.' });
         return;
       }
       if (msg.type === 'peer:joined') {
+        peersRef.current = msg.peers;
         setPeers(msg.peers);
+        if (sessionRef.current) sessionRef.current = { ...sessionRef.current, status: 'paired' };
         setSession((prev) => (prev ? { ...prev, status: 'paired' } : prev));
         if (msg.peer.peerId !== sessionRef.current?.peerId) {
           pushToast({ tone: 'success', message: `Connected to ${msg.peer.deviceName}` });
@@ -750,11 +760,14 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
       if (msg.type === 'peer:left') {
+        peersRef.current = msg.peers;
         setPeers(msg.peers);
         resetE2ee();
         webrtcRef.current?.close();
         setWebrtcPhase('idle');
-        setSession((prev) => (prev ? { ...prev, status: msg.peers.length >= 2 ? 'paired' : 'waiting' } : prev));
+        const nextStatus = msg.peers.length >= 2 ? 'paired' : 'waiting';
+        if (sessionRef.current) sessionRef.current = { ...sessionRef.current, status: nextStatus };
+        setSession((prev) => (prev ? { ...prev, status: nextStatus } : prev));
         pushToast({ tone: 'warning', message: 'Peer disconnected.' });
         return;
       }
@@ -810,7 +823,9 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             expiresAt: joined.expiresAt,
             status: joined.status,
           };
+          sessionRef.current = next;
           setSession(next);
+          resetE2ee();
           setPendingGuest(null);
           setWebrtcPhase('idle');
           signallingRef.current?.connect({
@@ -833,6 +848,8 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         signallingRef.current?.disconnect();
         webrtcRef.current?.close();
         setWebrtcPhase('idle');
+        sessionRef.current = null;
+        peersRef.current = [];
         setSession(null);
         setPeers([]);
         setPendingGuest(null);
@@ -906,8 +923,12 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         expiresAt: created.expiresAt,
         status: 'waiting',
       };
+      resetE2ee();
+      sessionRef.current = next;
+      const hostList: PeerInfo[] = [{ peerId: created.peerId, deviceName: settingsRef.current.deviceName, deviceType: detectDeviceType(), role: 'host', joinedAt: Date.now() }];
+      peersRef.current = hostList;
       setSession(next);
-      setPeers([{ peerId: created.peerId, deviceName: settingsRef.current.deviceName, deviceType: detectDeviceType(), role: 'host', joinedAt: Date.now() }]);
+      setPeers(hostList);
       setPendingGuest(null);
       setWebrtcPhase('idle');
       signallingRef.current?.connect({ roomId: next.roomId, token: next.sessionToken, deviceName: settingsRef.current.deviceName, deviceType: detectDeviceType() });
@@ -917,7 +938,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       pushToast({ tone: 'error', message: e.message, recovery: e.recovery });
       return null;
     }
-  }, [pushToast]);
+  }, [pushToast, resetE2ee]);
 
   const joinSession = useCallback(
     async (params: { pairingCode?: string; roomId?: string; pairingSecret?: string }) => {
@@ -936,6 +957,9 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           expiresAt: joined.expiresAt,
           status: joined.status,
         };
+        resetE2ee();
+        sessionRef.current = next;
+        peersRef.current = [];
         setSession(next);
         setPendingGuest(null);
         setWebrtcPhase('idle');
@@ -947,7 +971,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return false;
       }
     },
-    [pushToast]
+    [pushToast, resetE2ee]
   );
 
   const approveGuest = useCallback((guestPeerId: string) => {
@@ -962,9 +986,12 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const disconnectSession = useCallback(async () => {
     const cur = sessionRef.current;
+    resetE2ee();
     signallingRef.current?.disconnect();
     webrtcRef.current?.close();
     setWebrtcPhase('idle');
+    sessionRef.current = null;
+    peersRef.current = [];
     setSession(null);
     setPeers([]);
     setPendingGuest(null);
@@ -975,7 +1002,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     incomingRef.current.clear();
     if (cur) await closePairingRoom(cur.roomId, cur.sessionToken);
     pushToast({ tone: 'info', message: 'Disconnected from session.' });
-  }, [pushToast]);
+  }, [pushToast, resetE2ee]);
 
   const sendFiles = useCallback(
     async (files: File[], overrideMethod?: TransferMethod) => {
@@ -1259,8 +1286,12 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         expiresAt: created.expiresAt,
         status: 'waiting',
       };
+      resetE2ee();
+      sessionRef.current = next;
+      const nearbyHostList: PeerInfo[] = [{ peerId: created.peerId, deviceName: settingsRef.current.deviceName, deviceType: detectDeviceType(), role: 'host', joinedAt: Date.now() }];
+      peersRef.current = nearbyHostList;
       setSession(next);
-      setPeers([{ peerId: created.peerId, deviceName: settingsRef.current.deviceName, deviceType: detectDeviceType(), role: 'host', joinedAt: Date.now() }]);
+      setPeers(nearbyHostList);
       setPendingGuest(null);
       setWebrtcPhase('idle');
       signallingRef.current?.send({
