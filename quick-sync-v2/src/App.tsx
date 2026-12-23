@@ -8,6 +8,7 @@ import { HomePage } from './pages/HomePage.tsx';
 const PairPage = lazy(() => import('./pages/PairPage.tsx').then((m) => ({ default: m.PairPage })));
 const DevicePage = lazy(() => import('./pages/DevicePage.tsx').then((m) => ({ default: m.DevicePage })));
 const SendPage = lazy(() => import('./pages/SendPage.tsx').then((m) => ({ default: m.SendPage })));
+const ScratchpadPage = lazy(() => import('./pages/ScratchpadPage.tsx').then((m) => ({ default: m.ScratchpadPage })));
 const ReceivePage = lazy(() => import('./pages/ReceivePage.tsx').then((m) => ({ default: m.ReceivePage })));
 const HistoryPage = lazy(() => import('./pages/HistoryPage.tsx').then((m) => ({ default: m.HistoryPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
@@ -26,6 +27,7 @@ export const App: React.FC = () => (
               <Route path="/pair" element={<PairPage />} />
               <Route path="/device" element={<DevicePage />} />
               <Route path="/send" element={<SendPage />} />
+              <Route path="/scratchpad" element={<ScratchpadPage />} />
               <Route path="/receive" element={<ReceivePage />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/settings" element={<SettingsPage />} />

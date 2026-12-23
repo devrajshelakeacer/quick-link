@@ -1,7 +1,7 @@
 {
   "name": "quick-sync-v2",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.2.0",
   "type": "module",
   "description": "Quick Link — Your devices. One connection. Everything in sync. Redeveloped from scratch per SRS v1.0.",
   "scripts": {
@@ -17,7 +17,6 @@
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "lucide-react": "^0.475.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

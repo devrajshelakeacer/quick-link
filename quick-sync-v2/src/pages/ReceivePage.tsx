@@ -61,7 +61,10 @@ export const ReceivePage: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {incoming.map((item) => {
-            const canPreview = item.kind === 'file' && item.downloadUrl && isSafePreviewMime(item.mimeType) && item.mimeType.startsWith('image/');
+            const isSafeMedia = item.kind === 'file' && Boolean(item.downloadUrl) && isSafePreviewMime(item.mimeType);
+            const canPreviewImage = isSafeMedia && item.mimeType.startsWith('image/');
+            const canPreviewAudio = isSafeMedia && item.mimeType.startsWith('audio/');
+            const canPreviewVideo = isSafeMedia && item.mimeType.startsWith('video/');
             return (
               <article key={item.transferId} className={`border bg-white dark:bg-[#171715] p-6 space-y-4 ${item.status === 'awaiting-approval' ? 'border-2 border-[#FF4F17]' : 'border-[#D6D3CB] dark:border-[#2D2C27]'}`}>
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -96,7 +99,17 @@ export const ReceivePage: React.FC = () => {
                   </div>
                 </div>
 
-                {canPreview && <img src={item.downloadUrl} alt={item.fileName} className="max-h-72 border border-[#D6D3CB] object-contain" />}
+                {canPreviewImage && <img src={item.downloadUrl} alt={item.fileName} className="max-h-72 border border-[#D6D3CB] dark:border-[#2D2C27] object-contain" />}
+                {canPreviewAudio && (
+                  <audio controls preload="metadata" src={item.downloadUrl} className="w-full max-w-md">
+                    Your browser does not support inline audio playback.
+                  </audio>
+                )}
+                {canPreviewVideo && (
+                  <video controls preload="metadata" playsInline src={item.downloadUrl} className="w-full max-w-lg max-h-80 border border-[#D6D3CB] dark:border-[#2D2C27] bg-black">
+                    Your browser does not support inline video playback.
+                  </video>
+                )}
 
                 {item.kind === 'text' && item.textContent !== undefined && (
                   <div className="space-y-2">

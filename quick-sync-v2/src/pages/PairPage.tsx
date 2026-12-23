@@ -12,6 +12,8 @@ export const PairPage: React.FC = () => {
   useDocumentMeta('Pair Device — Quick Link', 'Pair two devices instantly with a temporary 6-character code or QR deep-link.');
   const {
     session, connectedPeer, pendingGuest, settings, signalState,
+    nearbyPeers, nearbyActive, nearbyInvite,
+    startNearbyDiscovery, stopNearbyDiscovery, inviteNearbyPeer, acceptNearbyInvite, declineNearbyInvite,
     startHostingSession, joinSession, approveGuest, rejectGuest, disconnectSession, pushToast,
   } = useQuickSync();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,6 +35,10 @@ export const PairPage: React.FC = () => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => () => {
+    stopNearbyDiscovery();
+  }, [stopNearbyDiscovery]);
 
   useEffect(() => {
     if (session) {
@@ -169,12 +175,30 @@ export const PairPage: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#111110] dark:border-[#F2F1EC] pb-5">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Pair device</h1>
-          <p className="mt-1.5 text-sm text-[#5A5852] dark:text-[#9A988F]">Generate a QR code to host, or scan/enter a 6-character code to join.</p>
+          <p className="mt-1.5 text-sm text-[#5A5852] dark:text-[#9A988F]">Discover nearby devices on your network, generate a QR code, or enter a 6-character code.</p>
         </div>
         <div className="font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">
           {settings.deviceName} / <span className="uppercase">{signalState}</span>
         </div>
       </div>
+
+      {nearbyInvite && (
+        <div role="alertdialog" aria-labelledby="nearby-invite-heading" className="border-2 border-[#FF4F17] bg-white dark:bg-[#171715] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlertIcon className="w-6 h-6 text-[#FF4F17] shrink-0" />
+            <div>
+              <h2 id="nearby-invite-heading" className="font-bold text-lg">Nearby connection request</h2>
+              <p className="text-sm text-[#5A5852] dark:text-[#9A988F]">
+                <strong className="text-[#111110] dark:text-[#F2F1EC]">{nearbyInvite.deviceName}</strong> ({nearbyInvite.deviceType}) wants to pair on your local network.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => void acceptNearbyInvite()} className="bg-[#FF4F17] px-5 py-2.5 font-mono text-xs font-medium text-white min-h-[44px] ql-press">Accept</button>
+            <button type="button" onClick={declineNearbyInvite} className="border border-[#111110] dark:border-[#F2F1EC] px-5 py-2.5 font-mono text-xs font-medium min-h-[44px] ql-press">Decline</button>
+          </div>
+        </div>
+      )}
 
       {pendingGuest && (
         <div role="alertdialog" aria-labelledby="approval-heading" className="border-2 border-[#FF4F17] bg-white dark:bg-[#171715] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -205,12 +229,69 @@ export const PairPage: React.FC = () => {
               <p className="font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">Room {session?.pairingCode} · ready</p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => navigate('/scratchpad')} className="bg-[#FF4F17] text-white px-5 py-2.5 font-mono text-xs font-medium min-h-[44px]">Open scratchpad</button>
             <button type="button" onClick={() => navigate('/send')} className="bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] px-5 py-2.5 font-mono text-xs font-medium min-h-[44px]">Send files</button>
             <button type="button" onClick={() => navigate('/device')} className="border border-[#D6D3CB] dark:border-[#2D2C27] px-4 py-2.5 font-mono text-xs font-medium min-h-[44px]">Diagnostics</button>
           </div>
         </div>
       )}
+
+      <section className="border border-[#D6D3CB] dark:border-[#2D2C27] bg-white dark:bg-[#171715] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-semibold text-xl">Nearby devices</h2>
+            <p className="mt-1 text-sm text-[#5A5852] dark:text-[#9A988F]">
+              Zero-code discovery on your same network using a salted IP hash. Raw IPs are never stored or exposed.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => (nearbyActive ? stopNearbyDiscovery() : startNearbyDiscovery())}
+            className={`px-4 py-2.5 font-mono text-xs font-medium min-h-[42px] ql-press ${
+              nearbyActive
+                ? 'border border-[#111110] dark:border-[#F2F1EC] text-[#111110] dark:text-[#F2F1EC]'
+                : 'bg-[#FF4F17] text-white hover:bg-[#E03F0C]'
+            }`}
+          >
+            {nearbyActive ? 'Stop scanning' : 'Scan nearby'}
+          </button>
+        </div>
+
+        {nearbyActive && (
+          nearbyPeers.length === 0 ? (
+            <div className="border border-dashed border-[#D6D3CB] dark:border-[#2D2C27] p-6 text-center signal-grid-bg">
+              <p className="font-mono text-xs text-[#5A5852] dark:text-[#9A988F] inline-flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#FF4F17] ql-signal-pulse" />
+                Listening for devices on your network… open /pair on another device and tap Scan nearby.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-[#D6D3CB] dark:divide-[#2D2C27] border-t border-[#D6D3CB] dark:border-[#2D2C27]">
+              {nearbyPeers.map((peer) => (
+                <li key={peer.nearbyId} className="flex items-center justify-between gap-4 py-3.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-10 w-10 items-center justify-center border border-[#111110] dark:border-[#F2F1EC] shrink-0">
+                      <DeviceIcon type={peer.deviceType} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-medium truncate">{peer.deviceName}</p>
+                      <p className="font-mono text-[11px] uppercase text-[#5A5852] dark:text-[#9A988F]">{peer.deviceType}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => inviteNearbyPeer(peer.nearbyId)}
+                    className="bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] px-4 py-2 font-mono text-xs font-medium min-h-[40px] hover:bg-[#FF4F17] dark:hover:bg-[#FF4F17] dark:hover:text-white ql-press"
+                  >
+                    Connect
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <section className="lg:col-span-7 space-y-5">

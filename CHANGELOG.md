@@ -1,5 +1,18 @@
 # Changelog — Quick Link (formerly Quick Sync)
 
+## [2.2.0] — 2026-12-23 (Nearby Discovery, Live Scratchpad, Share Target & Media Previews)
+### Added
+- **Zero-Code Nearby Discovery** (`quick-sync-v2/server/nearby.ts`, `quick-sync-v2/src/pages/PairPage.tsx`): privacy-first same-network WebSocket lobby grouping devices by a process-random HMAC-SHA256 hash of client IP (raw IPs are never stored, logged, or exposed), with a 20-peer cap per network, cross-network isolation, and explicit invite/accept/decline pairing.
+- **Live Scratchpad Room (`/scratchpad`)** (`quick-sync-v2/src/pages/ScratchpadPage.tsx`): bidirectional real-time clipboard, link, image, and file feed with Ctrl/Cmd+V paste, drag-and-drop, one-tap Copy, safe external-link confirmation modal, and `item:ack` delivery confirmation (`Sending…` → `Delivered`) for text and link messages.
+- **PWA `share_target` & Rich Receive Previews** (`quick-sync-v2/public/manifest.webmanifest`, `quick-sync-v2/src/pages/SendPage.tsx`, `quick-sync-v2/src/pages/ReceivePage.tsx`): OS share-sheet handoff into `/send` (`title`, `text`, `url` query params cleared after pre-fill), plus safe inline `<audio controls>` and `<video controls>` previews gated by `isSafePreviewMime`.
+- **Desktop Notifications Toggle** (`quick-sync-v2/src/pages/SettingsPage.tsx`): wired `settings.notificationsEnabled` to a `role="switch"` toggle with `Notification.requestPermission()`.
+- **Production Lifecycle Hygiene** (`quick-sync-v2/server.ts`, `quick-sync-v2/package.json`): graceful `SIGTERM`/`SIGINT` shutdown calling `instance.close()` with 8s fallback, `unhandledRejection`/`uncaughtException` handlers, removed unused `lucide-react` dependency, and bumped `quick-sync-v2` to `2.2.0`.
+- **Tests**: added `quick-sync-v2/tests/unit/nearby-lobby.test.ts` and extended `quick-sync-v2/tests/integration/api-websocket-relay.test.ts` with end-to-end Nearby Discovery lobby + invite/accept + `item:ack` relay coverage (15/15 passing).
+
+### Changed
+- Added `Scratchpad` to the desktop header nav and `Pad` to the 6-column mobile bottom navigation bar (`Home`, `Pair`, `Pad`, `Send`, `Recv`, `Hist`) in `quick-sync-v2/src/components/Layout.tsx`.
+- Used rightmost proxy-appended `x-forwarded-for` entry for WebSocket `clientIp` in production to prevent XFF spoofing.
+
 ## [2.1.0] — 2026-12-23 (Audit Hardening, E2EE Signalling, UX & CWV Motion)
 ### Added
 - Ephemeral **ECDH P-256 + AES-256-GCM** handshake (`e2ee:pubkey` / `e2ee:envelope`) encrypting all `control:relay` fallback messages (including relay decryption keys, text, and links) end-to-end (`quick-sync-v2/src/services/crypto.ts`, `quick-sync-v2/src/contexts/QuickSyncContext.tsx`).

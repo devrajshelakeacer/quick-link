@@ -48,6 +48,32 @@ export const SettingsPage: React.FC = () => {
         </select>
       </section>
 
+      <section className="flex items-center justify-between gap-4 border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-5">
+        <div>
+          <p className="font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">DESKTOP NOTIFICATIONS</p>
+          <p className="text-xs text-[#5A5852] dark:text-[#9A988F] mt-0.5">Alert when incoming files arrive while Quick Link is in the background.</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.notificationsEnabled}
+          onClick={async () => {
+            if (!settings.notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+              const perm = await Notification.requestPermission().catch(() => 'denied');
+              if (perm !== 'granted') return;
+            }
+            void updateSettings({ notificationsEnabled: !settings.notificationsEnabled });
+          }}
+          className={`px-3.5 py-2 font-mono text-xs border min-h-[40px] shrink-0 transition-colors ${
+            settings.notificationsEnabled
+              ? 'border-[#FF4F17] bg-[#FF4F17] text-white'
+              : 'border-[#D6D3CB] dark:border-[#2D2C27] text-[#5A5852] dark:text-[#9A988F]'
+          }`}
+        >
+          {settings.notificationsEnabled ? 'On' : 'Off'}
+        </button>
+      </section>
+
       <section className="flex flex-wrap gap-3 border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-6">
         <Link to="/help" className="inline-flex items-center border border-[#D6D3CB] dark:border-[#2D2C27] px-4 py-2.5 font-mono text-xs min-h-[44px] hover:border-[#111110] dark:hover:border-[#F2F1EC]">
           Help &amp; Security

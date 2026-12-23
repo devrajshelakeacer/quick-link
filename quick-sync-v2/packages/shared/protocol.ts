@@ -158,6 +158,19 @@ export interface LinkShareMessage {
   sentAt: number;
 }
 
+export interface NearbyPeerInfo {
+  nearbyId: string;
+  deviceName: string;
+  deviceType: DeviceType;
+  joinedAt: number;
+}
+
+export interface ItemAckMessage {
+  type: 'item:ack';
+  transferId: string;
+  verified: boolean;
+}
+
 export interface E2eePubKeyMessage {
   type: 'e2ee:pubkey';
   jwk: JsonWebKey;
@@ -176,6 +189,7 @@ export type TransferControlMessage =
   | TransferAckMessage
   | TextShareMessage
   | LinkShareMessage
+  | ItemAckMessage
   | E2eePubKeyMessage
   | E2eeEnvelopeMessage;
 
@@ -187,6 +201,10 @@ export type SignalClientMessage =
   | { type: 'webrtc:answer'; targetPeerId: string; sdp: RTCSessionDescriptionInit }
   | { type: 'webrtc:ice'; targetPeerId: string; candidate: RTCIceCandidateInit }
   | { type: 'control:relay'; targetPeerId: string; payload: TransferControlMessage }
+  | { type: 'nearby:announce'; deviceName: string; deviceType: DeviceType }
+  | { type: 'nearby:leave' }
+  | { type: 'nearby:invite'; targetNearbyId: string }
+  | { type: 'nearby:respond'; fromNearbyId: string; accept: boolean; roomId?: string; pairingSecret?: string }
   | { type: 'room:leave' }
   | { type: 'ping' };
 
@@ -210,6 +228,11 @@ export type SignalServerMessage =
   | { type: 'webrtc:answer'; fromPeerId: string; sdp: RTCSessionDescriptionInit }
   | { type: 'webrtc:ice'; fromPeerId: string; candidate: RTCIceCandidateInit }
   | { type: 'control:relay'; fromPeerId: string; payload: TransferControlMessage }
+  | { type: 'nearby:self'; nearbyId: string; peers: NearbyPeerInfo[] }
+  | { type: 'nearby:peers'; peers: NearbyPeerInfo[] }
+  | { type: 'nearby:request'; from: NearbyPeerInfo }
+  | { type: 'nearby:accepted'; by: NearbyPeerInfo; roomId: string; pairingSecret: string }
+  | { type: 'nearby:declined'; by: NearbyPeerInfo }
   | { type: 'room:expired' }
   | { type: 'error'; code: string; message: string }
   | { type: 'pong'; ts: number };

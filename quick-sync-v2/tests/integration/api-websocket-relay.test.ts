@@ -103,4 +103,92 @@ describe('Quick Sync v2 API, WebSocket & Relay Integration', () => {
     hWs.ws.close();
     gWs.ws.close();
   });
+
+  it('supports same-network nearby discovery lobby, invite/accept handshake, and item:ack relay', async () => {
+    const { handle, baseUrl, wsUrl } = await startServer();
+    handles.push(handle);
+
+    const a = await openWs(wsUrl);
+    const b = await openWs(wsUrl);
+
+    a.ws.send(JSON.stringify({ type: 'nearby:announce', deviceName: 'Alpha', deviceType: 'desktop' }));
+    const aSelf = await a.next((m) => m.type === 'nearby:self');
+    expect(aSelf.peers).toEqual([]);
+
+    b.ws.send(JSON.stringify({ type: 'nearby:announce', deviceName: 'Beta', deviceType: 'mobile' }));
+    const bSelf = await b.next((m) => m.type === 'nearby:self');
+    expect(bSelf.peers.some((p: any) => p.nearbyId === aSelf.nearbyId && p.deviceName === 'Alpha')).toBe(true);
+
+    const aUpdated = await a.next((m) => m.type === 'nearby:peers' && m.peers.length === 1);
+    expect(aUpdated.peers[0].nearbyId).toBe(bSelf.nearbyId);
+
+    // Alpha invites Beta
+    a.ws.send(JSON.stringify({ type: 'nearby:invite', targetNearbyId: bSelf.nearbyId }));
+    const req = await b.next((m) => m.type === 'nearby:request');
+    expect(req.from.nearbyId).toBe(aSelf.nearbyId);
+
+    // Beta creates a room and accepts Alpha's invite
+    const room = await (
+      await fetch(`${baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceName: 'Beta', deviceType: 'mobile' }),
+      })
+    ).json();
+
+    b.ws.send(
+      JSON.stringify({
+        type: 'nearby:respond',
+        fromNearbyId: aSelf.nearbyId,
+        accept: true,
+        roomId: room.roomId,
+        pairingSecret: room.pairingSecret,
+      })
+    );
+    const accepted = await a.next((m) => m.type === 'nearby:accepted');
+    expect(accepted.roomId).toBe(room.roomId);
+    expect(accepted.pairingSecret).toBe(room.pairingSecret);
+
+    // Verify item:ack control relay between paired peers
+    const hostWs = await openWs(`${wsUrl}?roomId=${encodeURIComponent(room.roomId)}`);
+    hostWs.ws.send(JSON.stringify({ type: 'room:join', roomId: room.roomId, token: room.sessionToken, deviceName: 'Beta', deviceType: 'mobile' }));
+    await hostWs.next((m) => m.type === 'room:joined');
+
+    const guestJoin = await (
+      await fetch(`${baseUrl}/api/rooms/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: room.roomId, pairingSecret: room.pairingSecret, deviceName: 'Alpha', deviceType: 'desktop' }),
+      })
+    ).json();
+    const guestWs = await openWs(`${wsUrl}?roomId=${encodeURIComponent(room.roomId)}`);
+    guestWs.ws.send(JSON.stringify({ type: 'room:join', roomId: room.roomId, token: guestJoin.sessionToken, deviceName: 'Alpha', deviceType: 'desktop' }));
+    await guestWs.next((m) => m.type === 'room:joined');
+    if (guestJoin.status === 'awaiting-approval') {
+      await hostWs.next((m) => m.type === 'pairing:request');
+      hostWs.ws.send(JSON.stringify({ type: 'pairing:approve', guestPeerId: guestJoin.peerId }));
+      await hostWs.next((m) => m.type === 'pairing:approved');
+      await guestWs.next((m) => m.type === 'pairing:approved');
+    } else {
+      await hostWs.next((m) => m.type === 'peer:joined');
+    }
+
+    guestWs.ws.send(
+      JSON.stringify({
+        type: 'control:relay',
+        targetPeerId: room.peerId,
+        payload: { type: 'item:ack', transferId: 'tx-ack-1', receivedAt: Date.now() },
+      })
+    );
+    const ackMsg = await hostWs.next((m) => m.type === 'control:relay');
+    expect(ackMsg.payload.type).toBe('item:ack');
+    expect(ackMsg.payload.transferId).toBe('tx-ack-1');
+
+    a.ws.close();
+    b.ws.close();
+    hostWs.ws.close();
+    guestWs.ws.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(handle.nearbyLobby.activePeerCount).toBe(0);
+  });
 });

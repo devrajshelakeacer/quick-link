@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
-import { HistoryClockIcon, HomeIcon, PairQrIcon, ReceiveArrowIcon, SendArrowIcon } from './Icons.tsx';
+import { HistoryClockIcon, HomeIcon, PairQrIcon, ReceiveArrowIcon, SendArrowIcon, TextDocIcon } from './Icons.tsx';
 import { ToastRegion } from './ToastRegion.tsx';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -10,6 +10,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   const navLinks = [
     { to: '/send', label: 'Send' },
+    { to: '/scratchpad', label: 'Scratchpad' },
     { to: '/receive', label: incomingPendingCount > 0 ? `Receive (${incomingPendingCount})` : 'Receive' },
     { to: '/history', label: 'History' },
     { to: '/settings', label: 'Settings' },
@@ -19,9 +20,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const mobileTabs = [
     { to: '/', label: 'Home', icon: HomeIcon },
     { to: '/pair', label: 'Pair', icon: PairQrIcon },
+    { to: '/scratchpad', label: 'Pad', icon: TextDocIcon },
     { to: '/send', label: 'Send', icon: SendArrowIcon },
-    { to: '/receive', label: 'Receive', icon: ReceiveArrowIcon, count: incomingPendingCount },
-    { to: '/history', label: 'History', icon: HistoryClockIcon },
+    { to: '/receive', label: 'Recv', icon: ReceiveArrowIcon, count: incomingPendingCount },
+    { to: '/history', label: 'Hist', icon: HistoryClockIcon },
   ];
 
   return (
@@ -85,7 +87,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </div>
       </footer>
 
-      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-[#D6D3CB] dark:border-[#2D2C27] bg-[#F4F3EF] dark:bg-[#0E0E0D] grid grid-cols-5">
+      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-[#D6D3CB] dark:border-[#2D2C27] bg-[#F4F3EF] dark:bg-[#0E0E0D] grid grid-cols-6">
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
           const active = tab.to === '/' ? location.pathname === '/' : location.pathname.startsWith(tab.to);

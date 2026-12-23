@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { DEFAULT_MAX_RELAY_BYTES, MAX_TEXT_LENGTH, formatBytes, validateShareUrl, type TransferMethod } from '../../packages/shared/index.ts';
 import { ArrowRightIcon, CloseIcon, FileClipIcon, RetryIcon, TrashIcon, UploadIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
@@ -10,6 +10,7 @@ type Tab = 'files' | 'text' | 'link';
 export const SendPage: React.FC = () => {
   useDocumentMeta('Send Files, Text & Links — Quick Link', 'Send files, media, text snippets, or validated links directly over WebRTC P2P.');
   const { connectedPeer, activeMethod, webrtcPhase, rtcConfig, stagedFiles, setStagedFiles, transfers, sendFiles, sendText, sendLink, cancelTransfer, retryTransfer, pushToast } = useQuickSync();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>('files');
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -26,6 +27,27 @@ export const SendPage: React.FC = () => {
       setStagedFiles([]);
     }
   }, [stagedFiles, setStagedFiles]);
+
+  useEffect(() => {
+    const sharedUrl = searchParams.get('url')?.trim() ?? '';
+    const sharedText = searchParams.get('text')?.trim() ?? '';
+    const sharedTitle = searchParams.get('title')?.trim() ?? '';
+    if (!sharedUrl && !sharedText && !sharedTitle) return;
+
+    const extractedUrl = sharedUrl || (validateShareUrl(sharedText).valid ? sharedText : '');
+    if (extractedUrl) {
+      setTab('link');
+      setLinkUrl(extractedUrl);
+      if (sharedTitle) setLinkTitle(sharedTitle);
+      pushToast({ tone: 'info', message: 'Loaded shared link from share sheet.' });
+    } else {
+      setTab('text');
+      const combined = [sharedTitle, sharedText].filter(Boolean).join('\n');
+      setTextValue(combined);
+      pushToast({ tone: 'info', message: 'Loaded shared text from share sheet.' });
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams, pushToast]);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {

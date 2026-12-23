@@ -14,6 +14,7 @@ import {
   type ErrorCode,
   type FileOfferMessage,
   type HistoryRecord,
+  type NearbyPeerInfo,
   type PeerInfo,
   type RecentDeviceRecord,
   type RtcConfigResponse,
@@ -131,6 +132,14 @@ interface QuickSyncContextValue {
   peers: PeerInfo[];
   connectedPeer: PeerInfo | null;
   pendingGuest: PeerInfo | null;
+  nearbyPeers: NearbyPeerInfo[];
+  nearbyActive: boolean;
+  nearbyInvite: NearbyPeerInfo | null;
+  startNearbyDiscovery: () => void;
+  stopNearbyDiscovery: () => void;
+  inviteNearbyPeer: (targetNearbyId: string) => void;
+  acceptNearbyInvite: () => Promise<void>;
+  declineNearbyInvite: () => void;
   signalState: SignalSocketState;
   webrtcPhase: PeerConnectionPhase;
   e2eeReady: boolean;
@@ -178,6 +187,9 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [pendingGuest, setPendingGuest] = useState<PeerInfo | null>(null);
+  const [nearbyPeers, setNearbyPeers] = useState<NearbyPeerInfo[]>([]);
+  const [nearbyActive, setNearbyActive] = useState(false);
+  const [nearbyInvite, setNearbyInvite] = useState<NearbyPeerInfo | null>(null);
   const [signalState, setSignalState] = useState<SignalSocketState>('disconnected');
   const [webrtcPhase, setWebrtcPhase] = useState<PeerConnectionPhase>('idle');
   const [e2eeReady, setE2eeReady] = useState(false);
@@ -518,6 +530,15 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
+      if (msg.type === 'item:ack') {
+        updateTransfer(msg.transferId, {
+          status: msg.verified ? 'completed' : 'failed',
+          endedAt: Date.now(),
+          integrityVerified: msg.verified,
+        });
+        return;
+      }
+
       if (msg.type === 'text:message') {
         const verified = (await sha256HexText(msg.content)) === msg.sha256;
         const now = Date.now();
@@ -547,6 +568,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 ...prev,
               ]
         );
+        sendControlMessage({ type: 'item:ack', transferId: msg.transferId, verified });
         await recordHistory({
           id: msg.transferId,
           fileName: `Text (${msg.content.length} chars)`,
@@ -596,6 +618,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 ...prev,
               ]
         );
+        sendControlMessage({ type: 'item:ack', transferId: msg.transferId, verified: true });
         await recordHistory({
           id: msg.transferId,
           fileName: check.hostname || 'Shared link',
@@ -750,6 +773,59 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (msg.type === 'control:relay') {
         void handleControlMessage(msg.payload);
+        return;
+      }
+      if (msg.type === 'nearby:self') {
+        setNearbyPeers(msg.peers);
+        setNearbyActive(true);
+        return;
+      }
+      if (msg.type === 'nearby:peers') {
+        setNearbyPeers(msg.peers);
+        return;
+      }
+      if (msg.type === 'nearby:request') {
+        setNearbyInvite(msg.from);
+        pushToast({ tone: 'info', message: `${msg.from.deviceName} wants to connect.` });
+        return;
+      }
+      if (msg.type === 'nearby:accepted') {
+        setNearbyInvite(null);
+        setNearbyActive(false);
+        signallingRef.current?.leaveLobby();
+        pushToast({ tone: 'success', message: `${msg.by.deviceName} accepted — pairing…` });
+        void joinPairingRoom({
+          roomId: msg.roomId,
+          pairingSecret: msg.pairingSecret,
+          deviceName: settingsRef.current.deviceName,
+          deviceType: detectDeviceType(),
+          nonce: randomUuid(),
+        }).then((joined) => {
+          const next: ActiveSession = {
+            roomId: joined.roomId,
+            pairingCode: joined.pairingCode,
+            sessionToken: joined.sessionToken,
+            peerId: joined.peerId,
+            role: 'guest',
+            expiresAt: joined.expiresAt,
+            status: joined.status,
+          };
+          setSession(next);
+          setPendingGuest(null);
+          setWebrtcPhase('idle');
+          signallingRef.current?.connect({
+            roomId: next.roomId,
+            token: next.sessionToken,
+            deviceName: settingsRef.current.deviceName,
+            deviceType: detectDeviceType(),
+          });
+        }).catch(() => {
+          pushToast({ tone: 'error', message: 'Could not complete nearby pairing.' });
+        });
+        return;
+      }
+      if (msg.type === 'nearby:declined') {
+        pushToast({ tone: 'warning', message: `${msg.by.deviceName} declined your request.` });
         return;
       }
       if (msg.type === 'room:expired') {
@@ -1149,6 +1225,71 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     await sendFiles([file], item.method === 'webrtc-p2p' && !(webrtcRef.current?.isChannelOpen ?? false) ? 'cloud-relay' : undefined);
   }, [acceptIncomingTransfer, pushToast, sendFiles]);
 
+  const startNearbyDiscovery = useCallback(() => {
+    setNearbyActive(true);
+    signallingRef.current?.connectLobby(settingsRef.current.deviceName, detectDeviceType());
+  }, []);
+
+  const stopNearbyDiscovery = useCallback(() => {
+    setNearbyActive(false);
+    setNearbyPeers([]);
+    setNearbyInvite(null);
+    signallingRef.current?.leaveLobby();
+  }, []);
+
+  const inviteNearbyPeer = useCallback((targetNearbyId: string) => {
+    const ok = signallingRef.current?.send({ type: 'nearby:invite', targetNearbyId }) ?? false;
+    if (ok) pushToast({ tone: 'info', message: 'Pairing invite sent…' });
+    else pushToast({ tone: 'warning', message: 'Nearby discovery is not connected yet.' });
+  }, [pushToast]);
+
+  const acceptNearbyInvite = useCallback(async () => {
+    const inv = nearbyInvite;
+    if (!inv) return;
+    setNearbyInvite(null);
+    try {
+      const created = await createPairingRoom(settingsRef.current.deviceName, detectDeviceType());
+      const next: ActiveSession = {
+        roomId: created.roomId,
+        pairingCode: created.pairingCode,
+        pairingSecret: created.pairingSecret,
+        sessionToken: created.sessionToken,
+        peerId: created.peerId,
+        role: 'host',
+        expiresAt: created.expiresAt,
+        status: 'waiting',
+      };
+      setSession(next);
+      setPeers([{ peerId: created.peerId, deviceName: settingsRef.current.deviceName, deviceType: detectDeviceType(), role: 'host', joinedAt: Date.now() }]);
+      setPendingGuest(null);
+      setWebrtcPhase('idle');
+      signallingRef.current?.send({
+        type: 'nearby:respond',
+        fromNearbyId: inv.nearbyId,
+        accept: true,
+        roomId: created.roomId,
+        pairingSecret: created.pairingSecret,
+      });
+      setNearbyActive(false);
+      signallingRef.current?.leaveLobby();
+      signallingRef.current?.connect({
+        roomId: next.roomId,
+        token: next.sessionToken,
+        deviceName: settingsRef.current.deviceName,
+        deviceType: detectDeviceType(),
+      });
+      pushToast({ tone: 'success', message: `Connecting with ${inv.deviceName}…` });
+    } catch {
+      pushToast({ tone: 'error', message: 'Could not start nearby pairing room.' });
+    }
+  }, [nearbyInvite, pushToast]);
+
+  const declineNearbyInvite = useCallback(() => {
+    if (!nearbyInvite) return;
+    signallingRef.current?.send({ type: 'nearby:respond', fromNearbyId: nearbyInvite.nearbyId, accept: false });
+    setNearbyInvite(null);
+  }, [nearbyInvite]);
+
   const sendText = useCallback(async (text: string) => {
     const remote = getRemotePeer();
     if (!remote) { pushToast({ tone: 'warning', message: 'Pair with a device first.' }); return false; }
@@ -1162,7 +1303,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       pushToast({ tone: 'error', message: 'Connection unavailable.' });
       return false;
     }
-    setTransfers((prev) => [{ transferId, fileName: text.slice(0, 48).replace(/\s+/g, ' '), mimeType: 'text/plain', sizeBytes: check.byteSize, direction: 'sent', kind: 'text', status: 'completed', method, progress: 1, bytesTransferred: check.byteSize, speedBps: 0, startedAt: sentAt, endedAt: sentAt, peerName: remote.deviceName, integrityVerified: true, textContent: text }, ...prev]);
+    setTransfers((prev) => [{ transferId, fileName: text.slice(0, 48).replace(/\s+/g, ' '), mimeType: 'text/plain', sizeBytes: check.byteSize, direction: 'sent', kind: 'text', status: 'transferring', method, progress: 1, bytesTransferred: check.byteSize, speedBps: 0, startedAt: sentAt, peerName: remote.deviceName, integrityVerified: false, textContent: text }, ...prev]);
     await recordHistory({ id: transferId, fileName: `Text (${text.length} chars)`, kind: 'text', direction: 'sent', timestamp: sentAt, sizeBytes: check.byteSize, mimeType: 'text/plain', status: 'completed', method, peerName: remote.deviceName, integrityVerified: true });
     pushToast({ tone: 'success', message: `Sent text to ${remote.deviceName}` });
     return true;
@@ -1181,7 +1322,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       pushToast({ tone: 'error', message: 'Connection unavailable.' });
       return false;
     }
-    setTransfers((prev) => [{ transferId, fileName: check.hostname || check.normalized!, mimeType: 'text/uri-list', sizeBytes: byteSize, direction: 'sent', kind: 'link', status: 'completed', method, progress: 1, bytesTransferred: byteSize, speedBps: 0, startedAt: sentAt, endedAt: sentAt, peerName: remote.deviceName, integrityVerified: true, linkUrl: check.normalized, linkTitle: title?.trim().slice(0, 120) || undefined }, ...prev]);
+    setTransfers((prev) => [{ transferId, fileName: check.hostname || check.normalized!, mimeType: 'text/uri-list', sizeBytes: byteSize, direction: 'sent', kind: 'link', status: 'transferring', method, progress: 1, bytesTransferred: byteSize, speedBps: 0, startedAt: sentAt, peerName: remote.deviceName, integrityVerified: false, linkUrl: check.normalized, linkTitle: title?.trim().slice(0, 120) || undefined }, ...prev]);
     await recordHistory({ id: transferId, fileName: check.hostname || 'Shared link', kind: 'link', direction: 'sent', timestamp: sentAt, sizeBytes: byteSize, mimeType: 'text/uri-list', status: 'completed', method, peerName: remote.deviceName, integrityVerified: true });
     pushToast({ tone: 'success', message: `Sent link to ${remote.deviceName}` });
     return true;
@@ -1227,8 +1368,10 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   return (
     <QuickSyncContext.Provider
       value={{
-        settings, updateSettings, rtcConfig, session, peers, connectedPeer, pendingGuest, signalState,
-        webrtcPhase, e2eeReady, connectionStats, activeMethod, stagedFiles, setStagedFiles, transfers, incomingPendingCount, history, recentDevices,
+        settings, updateSettings, rtcConfig, session, peers, connectedPeer, pendingGuest,
+        nearbyPeers, nearbyActive, nearbyInvite, startNearbyDiscovery, stopNearbyDiscovery,
+        inviteNearbyPeer, acceptNearbyInvite, declineNearbyInvite,
+        signalState, webrtcPhase, e2eeReady, connectionStats, activeMethod, stagedFiles, setStagedFiles, transfers, incomingPendingCount, history, recentDevices,
         toasts, dismissToast, pushToast, startHostingSession, joinSession, approveGuest, rejectGuest,
         disconnectSession, sendFiles, sendText, sendLink, acceptIncomingTransfer, rejectIncomingTransfer,
         cancelTransfer, retryTransfer, clearHistory, wipeAllLocalData, removeTransferItem,

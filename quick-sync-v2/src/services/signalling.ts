@@ -13,6 +13,7 @@ export class SignallingClient {
   private reconnectTimer: number | null = null;
   private pingTimer: number | null = null;
   private joinPayload: { roomId: string; token: string; deviceName: string; deviceType: DeviceType } | null = null;
+  private lobbyPayload: { deviceName: string; deviceType: DeviceType } | null = null;
   private intentionalClose = false;
   private attempts = 0;
 
@@ -38,6 +39,28 @@ export class SignallingClient {
     this.intentionalClose = false;
     this.attempts = 0;
     this.openSocket();
+  }
+
+  connectLobby(deviceName: string, deviceType: DeviceType) {
+    this.lobbyPayload = { deviceName, deviceType };
+    this.intentionalClose = false;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.send({ type: 'nearby:announce', deviceName, deviceType });
+      return;
+    }
+    if (this.ws && this.ws.readyState === WebSocket.CONNECTING) return;
+    this.attempts = 0;
+    this.openSocket();
+  }
+
+  leaveLobby() {
+    this.lobbyPayload = null;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.send({ type: 'nearby:leave' });
+    }
+    if (!this.joinPayload) {
+      this.disconnect();
+    }
   }
 
   private openSocket() {
@@ -70,6 +93,13 @@ export class SignallingClient {
           deviceType: this.joinPayload.deviceType,
         });
       }
+      if (this.lobbyPayload) {
+        this.send({
+          type: 'nearby:announce',
+          deviceName: this.lobbyPayload.deviceName,
+          deviceType: this.lobbyPayload.deviceType,
+        });
+      }
       this.pingTimer = window.setInterval(() => {
         if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'ping' });
       }, 20_000);
@@ -90,7 +120,7 @@ export class SignallingClient {
         this.setState('disconnected');
         return;
       }
-      if (this.joinPayload && this.attempts < 6) {
+      if ((this.joinPayload || this.lobbyPayload) && this.attempts < 6) {
         this.attempts += 1;
         const delay = Math.min(1000 * Math.pow(1.6, this.attempts), 10_000) + Math.random() * 400;
         this.setState('reconnecting');

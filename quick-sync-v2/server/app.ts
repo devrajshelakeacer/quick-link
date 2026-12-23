@@ -13,6 +13,7 @@ import {
   type SignalClientMessage,
 } from '../packages/shared/index.ts';
 import { AggregateAnalyticsStore } from './analytics.ts';
+import { NearbyLobby } from './nearby.ts';
 import { RelayStorage, getMaxRelayBytes, getRelayMaxDownloads, getRelayTtlSeconds } from './relay.ts';
 import { RoomManager, getSessionTtlMs } from './rooms.ts';
 import {
@@ -43,6 +44,7 @@ export interface QuickSyncServerHandle {
   wss: WebSocketServer;
   roomManager: RoomManager;
   relayStorage: RelayStorage;
+  nearbyLobby: NearbyLobby;
   analytics: AggregateAnalyticsStore;
   mountFrontend: () => Promise<void>;
   close: () => Promise<void>;
@@ -52,11 +54,14 @@ interface TrackedSocket extends WebSocket {
   isAlive?: boolean;
   roomId?: string;
   peerId?: string;
+  nearbyId?: string;
+  clientIp?: string;
 }
 
 export function createQuickSyncServer(options: CreateServerOptions = {}): QuickSyncServerHandle {
   const analytics = new AggregateAnalyticsStore();
   const relayStorage = new RelayStorage();
+  const nearbyLobby = new NearbyLobby();
   const roomManager = new RoomManager({
     onExpire: (roomId) => {
       relayStorage.deleteForRoom(roomId);
@@ -435,6 +440,14 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
       return;
     }
     ws.isAlive = true;
+    // Use rightmost proxy-appended IP in production (prevents client XFF spoofing)
+    const fwd = req.headers['x-forwarded-for'];
+    ws.clientIp =
+      (process.env.NODE_ENV === 'production' && typeof fwd === 'string' && fwd.length > 0
+        ? fwd.split(',').pop()?.trim()
+        : undefined) ??
+      req.socket.remoteAddress ??
+      'unknown';
     ws.on('pong', () => {
       ws.isAlive = true;
     });
@@ -450,6 +463,44 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
 
       if (msg.type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        return;
+      }
+
+      if (msg.type === 'nearby:announce') {
+        const res = nearbyLobby.announce(ws, ws.clientIp ?? 'unknown', msg.deviceName, msg.deviceType, ws.nearbyId);
+        if (!res.ok) {
+          ws.send(JSON.stringify({ type: 'error', code: 'RATE_LIMITED', message: res.message }));
+          return;
+        }
+        ws.nearbyId = res.entry.nearbyId;
+        return;
+      }
+
+      if (msg.type === 'nearby:leave') {
+        if (ws.nearbyId) {
+          nearbyLobby.leave(ws.nearbyId);
+          ws.nearbyId = undefined;
+        }
+        return;
+      }
+
+      if (msg.type === 'nearby:invite') {
+        if (!ws.nearbyId || typeof msg.targetNearbyId !== 'string') return;
+        if (!nearbyLobby.invite(ws.nearbyId, msg.targetNearbyId)) {
+          ws.send(JSON.stringify({ type: 'error', code: 'PAIRING_FAILED', message: 'Nearby device is no longer available.' }));
+        }
+        return;
+      }
+
+      if (msg.type === 'nearby:respond') {
+        if (!ws.nearbyId || typeof msg.fromNearbyId !== 'string') return;
+        nearbyLobby.respond(
+          ws.nearbyId,
+          msg.fromNearbyId,
+          Boolean(msg.accept),
+          typeof msg.roomId === 'string' ? msg.roomId : undefined,
+          typeof msg.pairingSecret === 'string' ? msg.pairingSecret : undefined
+        );
         return;
       }
 
@@ -577,6 +628,10 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
     });
 
     ws.on('close', () => {
+      if (ws.nearbyId) {
+        nearbyLobby.leave(ws.nearbyId);
+        ws.nearbyId = undefined;
+      }
       if (ws.roomId && ws.peerId) roomManager.detachSocket(ws.roomId, ws.peerId, ws);
     });
   });
@@ -632,5 +687,5 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
     relayStorage.sweepExpired();
   }
 
-  return { app, server, wss, roomManager, relayStorage, analytics, mountFrontend, close };
+  return { app, server, wss, roomManager, relayStorage, nearbyLobby, analytics, mountFrontend, close };
 }
