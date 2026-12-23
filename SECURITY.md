@@ -7,17 +7,17 @@
 - **Receiver Approval**: Code-only pairing requires explicit host approval. Incoming files require explicit recipient acceptance.
 - **Transport & Application Encryption**:
   - Direct transfers ride on WebRTC DTLS-encrypted `RTCDataChannel`.
-  - Cloud relay fallback encrypts payloads client-side using **Web Crypto AES-256-GCM** with a random 96-bit IV; the ephemeral key is sent only over the peer channel and never stored with the relay blob.
-- **Relay Authorization & Isolation**: Randomized UUID object keys, HMAC-SHA256 short-lived upload/download tokens, strict `path.resolve` + `path.sep` confinement, `Cache-Control: no-store, private`, bounded file size limits, and automatic deletion on verified completion or TTL expiry.
+  - Cloud relay fallback uploads **only after recipient accepts**, encrypts payloads client-side using **Web Crypto AES-256-GCM** with a random 96-bit IV, and wraps fallback control messages (including relay decryption keys, text, and links) via an ephemeral **ECDH P-256** shared key (`e2ee:pubkey` / `e2ee:envelope`) so the signalling server sees only opaque ciphertext.
+- **Relay Authorization, Quotas & Isolation**: Randomized UUID object keys, HMAC-SHA256 short-lived upload/download tokens (**header-only**: `X-Relay-Token` or `Authorization: Bearer`, query-string `?token=` rejected), strict `path.resolve` + `path.sep` confinement, `Cache-Control: no-store, private`, per-file size cap (`MAX_RELAY_FILE_BYTES`), global disk quota (`MAX_TOTAL_RELAY_BYTES`, default 512 MB), per-room cap (`MAX_RELAY_OBJECTS_PER_ROOM`, default 3), and **one-time auto-delete** (`RELAY_MAX_DOWNLOADS`, default 1) upon completed download or TTL expiry.
 - **Input & Output Hardening**: Filename path-traversal stripping, MIME sanitization, safe URL scheme allowlist (`http:`/`https:` only), plain-text React rendering (no `dangerouslySetInnerHTML`), and manual confirmation before opening received links.
-- **HTTP Security & Abuse Controls**: Sliding-window per-IP rate limiting, origin checks on API/WebSocket upgrades, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, CSP and HSTS in production.
+- **HTTP Security & Abuse Controls**: Sliding-window per-IP rate limiting using Express `req.ip` (respecting `trust proxy = 1`, preventing `X-Forwarded-For` spoofing), `MAX_ACTIVE_ROOMS` cap (default 500), origin checks on API/WebSocket upgrades, immediate destruction of unknown WS upgrade paths, `room:join` type validation, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS, and strict production CSP (`script-src 'self'`, `frame-ancestors 'none'`, `connect-src 'self' ws: wss:`).
 - **No Public Admin Endpoints**: `GET /api/analytics/summary` returns `403` unless `ANALYTICS_ADMIN_KEY` is set and matched via Bearer header in constant time.
 
 ## Threat Model & Residual Risks
 | Threat | Mitigation | Residual Risk |
 |---|---|---|
-| Room code brute force | Per-IP rate limiting + 6-char alphabet (~1B combinations) + 10 min TTL + host approval | Distributed brute force across many IPs requires upstream WAF/Cloudflare Turnstile. |
-| Relay storage compromise | Client-side AES-256-GCM; server stores ciphertext only | If the signalling server itself is actively compromised and swaps peer keys, MITM is possible until out-of-band SAS verification is added. |
+| Room code brute force | Per-IP rate limiting (`req.ip`) + 6-char alphabet (~1B combinations) + 10 min TTL + host approval | Distributed brute force across many IPs requires upstream WAF/Cloudflare Turnstile. |
+| Relay storage or signalling inspection | Client-side AES-256-GCM blobs + ephemeral ECDH P-256 envelope on `control:relay` + one-time auto-delete | Active MITM key substitution by a malicious signalling server remains theoretically possible until out-of-band SAS fingerprint verification is added. |
 | Malicious file payload | Filename sanitization, `download` attribute, never executed inline | Users must still exercise judgment before opening executables downloaded to their OS. |
 | Phishing links | Strict `http:`/`https:` check + manual confirmation modal | Valid HTTPS phishing domains cannot be detected purely client-side. |
-| Ephemeral in-memory room state | Clean restart behavior | Single-instance `server.ts` stores rooms in memory; multi-region deployments should use the Cloudflare Durable Objects backend (`workers/`). |
+| Ephemeral in-memory room state | Clean restart behavior + quotas | Single-instance `server.ts` stores rooms in memory and relay blobs in `os.tmpdir()`; multi-region deployments should migrate to Cloudflare Durable Objects + R2 (`workers/`). |

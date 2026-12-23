@@ -10,6 +10,10 @@ Quick Sync works **right out of the box** in AI Studio with built-in defaults an
 | `RELAY_SIGNING_SECRET` | Fresh 64-char hex secret (`openssl rand -hex 32`) — keeps relay tokens valid across server restarts | Recommended for production |
 | `ANALYTICS_ADMIN_KEY` | Fresh 64-char hex secret — unlocks `GET /api/analytics/summary` (`Authorization: Bearer <key>`) | Optional |
 | `MAX_RELAY_FILE_BYTES` | `104857600` (100 MB) — use `52428800` (50 MB) for stricter free-tier limits | Built-in default |
+| `MAX_TOTAL_RELAY_BYTES` | `536870912` (512 MB) — global relay disk cap | Built-in default |
+| `MAX_RELAY_OBJECTS_PER_ROOM` | `3` — active relay objects allowed per room | Built-in default |
+| `RELAY_MAX_DOWNLOADS` | `1` — one-time download auto-delete threshold | Built-in default |
+| `MAX_ACTIVE_ROOMS` | `500` — server room capacity cap (`503` when full) | Built-in default |
 | `SESSION_TTL_SECONDS` | `600` (10 minutes) | Built-in default |
 | `RELAY_TTL_SECONDS` | `900` (15 minutes) | Built-in default |
 | `TURN_URLS` | From Cloudflare Calls TURN or Metered.ca (e.g. `turn:global.relay.metered.ca:80,turns:global.relay.metered.ca:443?transport=tcp`) | Optional (strict NATs) |

@@ -35,7 +35,19 @@ import {
   trackAnalyticsEvent,
   uploadEncryptedRelayBlob,
 } from '../services/api.ts';
-import { decryptFromRelay, encryptForRelay, randomUuid, sha256HexBlob, sha256HexBuffer, sha256HexText } from '../services/crypto.ts';
+import {
+  decryptControlPayload,
+  decryptFromRelay,
+  deriveSharedAesKey,
+  encryptControlPayload,
+  encryptForRelay,
+  exportPublicKeyJwk,
+  generateEcdhKeyPair,
+  randomUuid,
+  sha256HexBlob,
+  sha256HexBuffer,
+  sha256HexText,
+} from '../services/crypto.ts';
 import {
   DEFAULT_SETTINGS,
   addHistoryRecord,
@@ -121,8 +133,11 @@ interface QuickSyncContextValue {
   pendingGuest: PeerInfo | null;
   signalState: SignalSocketState;
   webrtcPhase: PeerConnectionPhase;
+  e2eeReady: boolean;
   connectionStats: ConnectionStats;
   activeMethod: TransferMethod;
+  stagedFiles: File[];
+  setStagedFiles: React.Dispatch<React.SetStateAction<File[]>>;
   transfers: TransferItem[];
   incomingPendingCount: number;
   history: HistoryRecord[];
@@ -165,6 +180,8 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [pendingGuest, setPendingGuest] = useState<PeerInfo | null>(null);
   const [signalState, setSignalState] = useState<SignalSocketState>('disconnected');
   const [webrtcPhase, setWebrtcPhase] = useState<PeerConnectionPhase>('idle');
+  const [e2eeReady, setE2eeReady] = useState(false);
+  const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [connectionStats, setConnectionStats] = useState<ConnectionStats>({ rttMs: null, candidateType: null, bytesSent: 0, bytesReceived: 0 });
   const [transfers, setTransfers] = useState<TransferItem[]>([]);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
@@ -177,6 +194,9 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const rtcConfigRef = useRef<RtcConfigResponse | null>(null);
   const signallingRef = useRef<SignallingClient | null>(null);
   const webrtcRef = useRef<WebRtcPeerManager | null>(null);
+  const ecdhKeyPairRef = useRef<CryptoKeyPair | null>(null);
+  const e2eeSharedKeyRef = useRef<CryptoKey | null>(null);
+  const e2eeSentPubKeyRef = useRef(false);
   const outgoingRef = useRef<Map<string, PendingOutgoing>>(new Map());
   const incomingRef = useRef<Map<string, PendingIncoming>>(new Map());
   const transfersRef = useRef<TransferItem[]>([]);
@@ -228,6 +248,13 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return cur ? peersRef.current.find((p) => p.peerId !== cur.peerId) ?? null : null;
   }, []);
 
+  const resetE2ee = useCallback(() => {
+    ecdhKeyPairRef.current = null;
+    e2eeSharedKeyRef.current = null;
+    e2eeSentPubKeyRef.current = false;
+    setE2eeReady(false);
+  }, []);
+
   const sendControlMessage = useCallback(
     (msg: TransferControlMessage, preferMethod?: TransferMethod): boolean => {
       const remote = getRemotePeer();
@@ -235,13 +262,60 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (preferMethod !== 'cloud-relay' && webrtcRef.current?.isChannelOpen && webrtcRef.current.sendControl(msg)) {
         return true;
       }
+      const shared = e2eeSharedKeyRef.current;
+      if (shared && msg.type !== 'e2ee:pubkey' && msg.type !== 'e2ee:envelope') {
+        void encryptControlPayload(shared, msg)
+          .then((envelope) => {
+            signallingRef.current?.send({ type: 'control:relay', targetPeerId: remote.peerId, payload: envelope });
+          })
+          .catch(() => {});
+        return true;
+      }
       return signallingRef.current?.send({ type: 'control:relay', targetPeerId: remote.peerId, payload: msg }) ?? false;
     },
     [getRemotePeer]
   );
 
+  const startE2eeHandshake = useCallback(async () => {
+    const remote = getRemotePeer();
+    if (!remote || e2eeSentPubKeyRef.current) return;
+    try {
+      if (!ecdhKeyPairRef.current) ecdhKeyPairRef.current = await generateEcdhKeyPair();
+      const jwk = await exportPublicKeyJwk(ecdhKeyPairRef.current.publicKey);
+      e2eeSentPubKeyRef.current = true;
+      signallingRef.current?.send({ type: 'control:relay', targetPeerId: remote.peerId, payload: { type: 'e2ee:pubkey', jwk } });
+    } catch {
+      e2eeSentPubKeyRef.current = false;
+    }
+  }, [getRemotePeer]);
+
   const handleControlMessage = useCallback(
     async (msg: TransferControlMessage) => {
+      if (msg.type === 'e2ee:pubkey') {
+        try {
+          if (!ecdhKeyPairRef.current) ecdhKeyPairRef.current = await generateEcdhKeyPair();
+          e2eeSharedKeyRef.current = await deriveSharedAesKey(ecdhKeyPairRef.current.privateKey, msg.jwk);
+          setE2eeReady(true);
+          if (!e2eeSentPubKeyRef.current) await startE2eeHandshake();
+        } catch {
+          // ignore malformed pubkey
+        }
+        return;
+      }
+      if (msg.type === 'e2ee:envelope') {
+        const shared = e2eeSharedKeyRef.current;
+        if (!shared) return;
+        try {
+          const decrypted = await decryptControlPayload<TransferControlMessage>(shared, msg);
+          if (decrypted && typeof decrypted.type === 'string' && decrypted.type !== 'e2ee:envelope') {
+            await handleControlMessage(decrypted);
+          }
+        } catch {
+          // ignore tampered or undecryptable envelope
+        }
+        return;
+      }
+
       const remoteName = getRemotePeer()?.deviceName ?? 'Paired device';
 
       if (msg.type === 'transfer:offer') {
@@ -311,6 +385,65 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (msg.type === 'transfer:complete') {
         const inc = incomingRef.current.get(msg.transferId);
         if (!inc) return;
+        const cur = sessionRef.current;
+        if (msg.relay && cur) {
+          updateTransfer(msg.transferId, { status: 'transferring', error: undefined });
+          try {
+            const dlAuth = await requestRelayDownloadToken(cur.roomId, cur.sessionToken, msg.relay.objectId);
+            const ciphertext = await downloadEncryptedRelayBlob(
+              dlAuth.downloadUrl,
+              dlAuth.downloadToken,
+              (loaded, total) => {
+                const elapsedSec = Math.max(0.1, (Date.now() - inc.startedAt) / 1000);
+                updateTransfer(msg.transferId, {
+                  bytesTransferred: Math.min(inc.offer.fileSize, Math.round((loaded / Math.max(1, total)) * inc.offer.fileSize)),
+                  progress: Math.min(0.95, loaded / Math.max(1, total)),
+                  speedBps: Math.round(loaded / elapsedSec),
+                });
+              },
+              inc.abortController.signal
+            );
+            updateTransfer(msg.transferId, { status: 'verifying' });
+            const plain = await decryptFromRelay(ciphertext, msg.relay.keyB64, msg.relay.ivB64);
+            const verified = (await sha256HexBuffer(plain)) === (msg.sha256 || inc.offer.sha256) && plain.byteLength === inc.offer.fileSize;
+            void deleteRelayObject(msg.relay.objectId, cur.roomId, cur.sessionToken);
+            incomingRef.current.delete(msg.transferId);
+            if (!verified) {
+              sendControlMessage({ type: 'transfer:ack', transferId: msg.transferId, verified: false, receivedBytes: plain.byteLength, error: 'Integrity mismatch' });
+              updateTransfer(msg.transferId, { status: 'failed', endedAt: Date.now(), integrityVerified: false, errorCode: 'INTEGRITY_FAILED', error: friendlyErrorMessage('INTEGRITY_FAILED').message });
+              return;
+            }
+            const downloadUrl = URL.createObjectURL(new Blob([plain], { type: sanitizeMimeType(inc.offer.mimeType) }));
+            const endedAt = Date.now();
+            updateTransfer(msg.transferId, { status: 'completed', progress: 1, bytesTransferred: plain.byteLength, endedAt, integrityVerified: true, downloadUrl });
+            sendControlMessage({ type: 'transfer:ack', transferId: msg.transferId, verified: true, receivedBytes: plain.byteLength });
+            await recordHistory({
+              id: msg.transferId,
+              fileName: sanitizeFileName(inc.offer.fileName),
+              kind: 'file',
+              direction: 'received',
+              timestamp: endedAt,
+              sizeBytes: plain.byteLength,
+              mimeType: sanitizeMimeType(inc.offer.mimeType),
+              status: 'completed',
+              method: 'cloud-relay',
+              peerName: inc.offer.senderName || remoteName,
+              integrityVerified: true,
+              durationMs: endedAt - inc.startedAt,
+            });
+            pushToast({ tone: 'success', message: `Received ${sanitizeFileName(inc.offer.fileName)} (decrypted & verified)` });
+          } catch (err) {
+            incomingRef.current.delete(msg.transferId);
+            if (inc.abortController.signal.aborted) {
+              updateTransfer(msg.transferId, { status: 'cancelled', endedAt: Date.now() });
+              return;
+            }
+            const message = err instanceof Error ? err.message : 'Download failed';
+            sendControlMessage({ type: 'transfer:ack', transferId: msg.transferId, verified: false, receivedBytes: 0, error: message });
+            updateTransfer(msg.transferId, { status: 'failed', endedAt: Date.now(), errorCode: 'DOWNLOAD_FAILED', error: message });
+          }
+          return;
+        }
         updateTransfer(msg.transferId, { status: 'verifying' });
         try {
           const merged = new Uint8Array(inc.receivedBytes);
@@ -479,7 +612,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         pushToast({ tone: 'success', message: `Link received from ${msg.senderName || remoteName}` });
       }
     },
-    [getRemotePeer, notifyBrowser, pushToast, recordHistory, sendControlMessage, updateTransfer]
+    [getRemotePeer, notifyBrowser, pushToast, recordHistory, sendControlMessage, startE2eeHandshake, updateTransfer]
   );
 
   const handleChunkFrame = useCallback(
@@ -542,8 +675,11 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (msg.type === 'room:joined') {
         setPeers(msg.peers);
         setSession((prev) => (prev ? { ...prev, status: msg.status, expiresAt: msg.expiresAt } : prev));
-        if (msg.status === 'paired' && msg.peers.length >= 2 && sessionRef.current?.role === 'host' && settingsRef.current.transferPreference !== 'relay-only') {
-          await initWebRtc().initiateOffer().catch(() => setWebrtcPhase('fallback-ready'));
+        if (msg.status === 'paired' && msg.peers.length >= 2) {
+          void startE2eeHandshake();
+          if (sessionRef.current?.role === 'host' && settingsRef.current.transferPreference !== 'relay-only') {
+            await initWebRtc().initiateOffer().catch(() => setWebrtcPhase('fallback-ready'));
+          }
         }
         return;
       }
@@ -561,6 +697,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (remote) {
           void saveRecentPeer(remote, settingsRef.current.transferPreference === 'relay-only' ? 'cloud-relay' : 'webrtc-p2p');
           pushToast({ tone: 'success', message: `Paired with ${remote.deviceName}` });
+          void startE2eeHandshake();
         }
         if (sessionRef.current?.role === 'host' && settingsRef.current.transferPreference !== 'relay-only') {
           await initWebRtc().initiateOffer().catch(() => setWebrtcPhase('fallback-ready'));
@@ -569,6 +706,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (msg.type === 'pairing:rejected') {
         setPendingGuest(null);
+        resetE2ee();
         signallingRef.current?.disconnect();
         webrtcRef.current?.close();
         setSession(null);
@@ -581,6 +719,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSession((prev) => (prev ? { ...prev, status: 'paired' } : prev));
         if (msg.peer.peerId !== sessionRef.current?.peerId) {
           pushToast({ tone: 'success', message: `Connected to ${msg.peer.deviceName}` });
+          void startE2eeHandshake();
           if (sessionRef.current?.role === 'host' && settingsRef.current.transferPreference !== 'relay-only') {
             await initWebRtc().initiateOffer().catch(() => setWebrtcPhase('fallback-ready'));
           }
@@ -589,6 +728,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (msg.type === 'peer:left') {
         setPeers(msg.peers);
+        resetE2ee();
         webrtcRef.current?.close();
         setWebrtcPhase('idle');
         setSession((prev) => (prev ? { ...prev, status: msg.peers.length >= 2 ? 'paired' : 'waiting' } : prev));
@@ -613,6 +753,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
       if (msg.type === 'room:expired') {
+        resetE2ee();
         signallingRef.current?.disconnect();
         webrtcRef.current?.close();
         setWebrtcPhase('idle');
@@ -624,7 +765,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (msg.type === 'error') pushToast({ tone: 'error', message: msg.message });
     },
-    [handleControlMessage, initWebRtc, pushToast, saveRecentPeer]
+    [handleControlMessage, initWebRtc, pushToast, resetE2ee, saveRecentPeer, startE2eeHandshake]
   );
 
   useEffect(() => { handleSignalRef.current = handleSignalMessage; }, [handleSignalMessage]);
@@ -828,8 +969,39 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         try {
           const sha256 = await sha256HexBlob(file);
           if (abortController.signal.aborted) throw new Error('Cancelled');
-          let relayMeta: FileOfferMessage['relay'] | undefined;
-          if (chosenMethod === 'cloud-relay') {
+          const offer: FileOfferMessage = {
+            type: 'transfer:offer',
+            transferId,
+            fileName: safeName,
+            fileSize: file.size,
+            mimeType: safeMime,
+            totalChunks,
+            sha256,
+            method: chosenMethod,
+            senderName: settingsRef.current.deviceName,
+          };
+          const accepted = await new Promise<boolean>((resolve) => {
+            outgoingRef.current.set(transferId, { file, offer, method: chosenMethod, abortController, startedAt, resolveAcceptance: resolve });
+            updateTransfer(transferId, { status: 'awaiting-approval', progress: 0 });
+            sendControlMessage(offer, chosenMethod);
+          });
+          if (!accepted || abortController.signal.aborted) {
+            continue;
+          }
+          if (chosenMethod === 'webrtc-p2p') {
+            updateTransfer(transferId, { status: 'transferring' });
+            let sentBytes = 0;
+            for (let idx = 0; idx < totalChunks; idx++) {
+              if (abortController.signal.aborted) throw new Error('Cancelled');
+              const slice = await file.slice(idx * CHUNK_SIZE_BYTES, Math.min(file.size, (idx + 1) * CHUNK_SIZE_BYTES)).arrayBuffer();
+              await webrtcRef.current!.sendChunkWithBackpressure(transferId, idx, slice, abortController.signal);
+              sentBytes += slice.byteLength;
+              const elapsedSec = Math.max(0.1, (Date.now() - startedAt) / 1000);
+              updateTransfer(transferId, { bytesTransferred: sentBytes, progress: Math.min(0.99, sentBytes / Math.max(1, file.size)), speedBps: Math.round(sentBytes / elapsedSec) });
+            }
+            updateTransfer(transferId, { status: 'verifying' });
+            sendControlMessage({ type: 'transfer:complete', transferId, sha256, totalBytes: file.size }, 'webrtc-p2p');
+          } else {
             updateTransfer(transferId, { status: 'transferring' });
             const encrypted = await encryptForRelay(await file.arrayBuffer());
             const uploadAuth = await requestRelayUploadToken(cur.roomId, cur.sessionToken, encrypted.ciphertext.byteLength);
@@ -848,44 +1020,9 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               },
               abortController.signal
             );
-            relayMeta = { objectId: uploadAuth.objectId, keyB64: encrypted.keyB64, ivB64: encrypted.ivB64, encryptedSize: encrypted.ciphertext.byteLength };
-          }
-          const offer: FileOfferMessage = {
-            type: 'transfer:offer',
-            transferId,
-            fileName: safeName,
-            fileSize: file.size,
-            mimeType: safeMime,
-            totalChunks,
-            sha256,
-            method: chosenMethod,
-            senderName: settingsRef.current.deviceName,
-            ...(relayMeta ? { relay: relayMeta } : {}),
-          };
-          const accepted = await new Promise<boolean>((resolve) => {
-            outgoingRef.current.set(transferId, { file, offer, method: chosenMethod, abortController, startedAt, resolveAcceptance: resolve });
-            updateTransfer(transferId, { status: 'awaiting-approval', progress: chosenMethod === 'cloud-relay' ? 1 : 0 });
-            sendControlMessage(offer, chosenMethod);
-          });
-          if (!accepted || abortController.signal.aborted) {
-            if (relayMeta) void deleteRelayObject(relayMeta.objectId, cur.roomId, cur.sessionToken);
-            continue;
-          }
-          if (chosenMethod === 'webrtc-p2p') {
-            updateTransfer(transferId, { status: 'transferring' });
-            let sentBytes = 0;
-            for (let idx = 0; idx < totalChunks; idx++) {
-              if (abortController.signal.aborted) throw new Error('Cancelled');
-              const slice = await file.slice(idx * CHUNK_SIZE_BYTES, Math.min(file.size, (idx + 1) * CHUNK_SIZE_BYTES)).arrayBuffer();
-              await webrtcRef.current!.sendChunkWithBackpressure(transferId, idx, slice, abortController.signal);
-              sentBytes += slice.byteLength;
-              const elapsedSec = Math.max(0.1, (Date.now() - startedAt) / 1000);
-              updateTransfer(transferId, { bytesTransferred: sentBytes, progress: Math.min(0.99, sentBytes / Math.max(1, file.size)), speedBps: Math.round(sentBytes / elapsedSec) });
-            }
-            updateTransfer(transferId, { status: 'verifying' });
-            sendControlMessage({ type: 'transfer:complete', transferId, sha256, totalBytes: file.size }, 'webrtc-p2p');
-          } else {
+            const relayMeta = { objectId: uploadAuth.objectId, keyB64: encrypted.keyB64, ivB64: encrypted.ivB64, encryptedSize: encrypted.ciphertext.byteLength };
             updateTransfer(transferId, { status: 'verifying', progress: 0.99 });
+            sendControlMessage({ type: 'transfer:complete', transferId, sha256, totalBytes: file.size, relay: relayMeta }, 'cloud-relay');
           }
         } catch (err) {
           outgoingRef.current.delete(transferId);
@@ -919,13 +1056,13 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         sendControlMessage({ type: 'transfer:accept', transferId }, 'webrtc-p2p');
         return;
       }
-      if (!offer.relay) {
-        updateTransfer(transferId, { status: 'failed', errorCode: 'DOWNLOAD_FAILED', error: 'Missing relay metadata.' });
-        return;
-      }
       incomingRef.current.set(transferId, { offer, chunks: [], receivedBytes: 0, startedAt, abortController });
       updateTransfer(transferId, { status: 'transferring', startedAt, error: undefined });
       sendControlMessage({ type: 'transfer:accept', transferId }, 'cloud-relay');
+      if (!offer.relay) {
+        // Upload-after-accept: sender will encrypt, upload, and deliver relay metadata via transfer:complete.
+        return;
+      }
 
       try {
         const dlAuth = await requestRelayDownloadToken(cur.roomId, cur.sessionToken, offer.relay.objectId);
@@ -1091,7 +1228,7 @@ export const QuickSyncProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <QuickSyncContext.Provider
       value={{
         settings, updateSettings, rtcConfig, session, peers, connectedPeer, pendingGuest, signalState,
-        webrtcPhase, connectionStats, activeMethod, transfers, incomingPendingCount, history, recentDevices,
+        webrtcPhase, e2eeReady, connectionStats, activeMethod, stagedFiles, setStagedFiles, transfers, incomingPendingCount, history, recentDevices,
         toasts, dismissToast, pushToast, startHostingSession, joinSession, approveGuest, rejectGuest,
         disconnectSession, sendFiles, sendText, sendLink, acceptIncomingTransfer, rejectIncomingTransfer,
         cancelTransfer, retryTransfer, clearHistory, wipeAllLocalData, removeTransferItem,

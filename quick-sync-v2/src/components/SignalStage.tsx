@@ -25,7 +25,8 @@ export const SignalStage: React.FC<Props> = ({ localName, connectedPeer, activeM
         e.preventDefault();
         setDragging(false);
         if (e.dataTransfer.files?.length) {
-          if (connectedPeer && onQuickDropFiles) onQuickDropFiles(Array.from(e.dataTransfer.files));
+          const dropped = Array.from(e.dataTransfer.files);
+          if (onQuickDropFiles) onQuickDropFiles(dropped);
           else navigate('/send');
         }
       }}
@@ -53,12 +54,15 @@ export const SignalStage: React.FC<Props> = ({ localName, connectedPeer, activeM
 
           <button type="button" onClick={() => navigate(connectedPeer ? '/send' : '/pair')} className="flex flex-col items-center gap-2 group">
             <div
-              className={`flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center border-2 transition-colors ${
+              className={`relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center border-2 transition-colors ${
                 connectedPeer
                   ? 'border-[#FF4F17] bg-[#FF4F17] text-white'
                   : 'border-dashed border-[#5A5852] dark:border-[#9A988F] text-[#5A5852] dark:text-[#9A988F] group-hover:border-[#FF4F17] group-hover:text-[#FF4F17]'
               }`}
             >
+              {connectedPeer && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0 border-2 border-[#FF4F17] ql-signal-pulse" />
+              )}
               {connectedPeer ? <DeviceIcon type={connectedPeer.deviceType} className="w-6 h-6" /> : <PlusIcon className="w-6 h-6" />}
             </div>
             <span className={`font-mono text-[11px] max-w-[120px] truncate ${connectedPeer ? 'text-[#FF4F17]' : 'text-[#5A5852] dark:text-[#9A988F]'}`}>

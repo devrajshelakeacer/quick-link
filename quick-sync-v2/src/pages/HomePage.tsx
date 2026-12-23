@@ -11,7 +11,7 @@ export const HomePage: React.FC = () => {
     'Quick Link — Your devices. One connection. Everything in sync.',
     'Free browser-to-browser WebRTC file, media, plain text, and link transfer with SHA-256 verification and optional AES-256-GCM encrypted relay.'
   );
-  const { settings, connectedPeer, activeMethod, webrtcPhase, recentDevices, sendFiles } = useQuickSync();
+  const { settings, connectedPeer, activeMethod, webrtcPhase, recentDevices, sendFiles, setStagedFiles, pushToast } = useQuickSync();
   const navigate = useNavigate();
 
   const capabilities = [
@@ -35,7 +35,7 @@ export const HomePage: React.FC = () => {
   return (
     <div className="space-y-14">
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 space-y-6 ql-enter">
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-[1.06]">
             Your devices. One connection. Everything in sync.
           </h1>
@@ -45,28 +45,33 @@ export const HomePage: React.FC = () => {
           <div className="flex flex-wrap gap-3 pt-1">
             <Link
               to={connectedPeer ? '/send' : '/pair'}
-              className="inline-flex items-center gap-2 bg-[#FF4F17] px-6 py-3 font-mono text-xs font-medium text-white hover:bg-[#E03F0C] min-h-[46px]"
+              className="ql-press inline-flex items-center gap-2 bg-[#FF4F17] px-6 py-3 font-mono text-xs font-medium text-white hover:bg-[#E03F0C] min-h-[46px]"
             >
               {connectedPeer ? 'Send files' : 'Pair a device'}
               <ArrowRightIcon className="w-4 h-4" />
             </Link>
             <Link
               to="/receive"
-              className="inline-flex items-center gap-2 border border-[#111110] dark:border-[#F2F1EC] px-6 py-3 font-mono text-xs font-medium hover:bg-[#111110] hover:text-[#F2F1EC] dark:hover:bg-[#F2F1EC] dark:hover:text-[#111110] min-h-[46px]"
+              className="ql-press inline-flex items-center gap-2 border border-[#111110] dark:border-[#F2F1EC] px-6 py-3 font-mono text-xs font-medium hover:bg-[#111110] hover:text-[#F2F1EC] dark:hover:bg-[#F2F1EC] dark:hover:text-[#111110] min-h-[46px]"
             >
               Receive
             </Link>
           </div>
         </div>
 
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-7 ql-enter ql-enter-delay">
           <SignalStage
             localName={settings.deviceName}
             connectedPeer={connectedPeer}
             activeMethod={activeMethod}
             webrtcConnected={webrtcPhase === 'connected'}
             onQuickDropFiles={(files) => {
-              void sendFiles(files);
+              if (connectedPeer) {
+                void sendFiles(files);
+              } else {
+                setStagedFiles((prev) => [...prev, ...files]);
+                pushToast({ tone: 'info', message: `Staged ${files.length} file(s). Pair a device to send.` });
+              }
               navigate('/send');
             }}
           />

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { ThemeMode, TransferPreference } from '../../packages/shared/index.ts';
 import { TrashIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
@@ -8,6 +9,11 @@ export const SettingsPage: React.FC = () => {
   useDocumentMeta('Settings — Quick Link', 'Configure device name, theme, transport preference, and local data privacy.');
   const { settings, updateSettings, wipeAllLocalData } = useQuickSync();
   const [name, setName] = useState(settings.deviceName);
+  const [confirmWipe, setConfirmWipe] = useState(false);
+
+  useEffect(() => {
+    setName(settings.deviceName);
+  }, [settings.deviceName]);
 
   return (
     <div className="space-y-8 max-w-2xl">
@@ -42,10 +48,27 @@ export const SettingsPage: React.FC = () => {
         </select>
       </section>
 
+      <section className="flex flex-wrap gap-3 border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-6">
+        <Link to="/help" className="inline-flex items-center border border-[#D6D3CB] dark:border-[#2D2C27] px-4 py-2.5 font-mono text-xs min-h-[44px] hover:border-[#111110] dark:hover:border-[#F2F1EC]">
+          Help &amp; Security
+        </Link>
+        <Link to="/device" className="inline-flex items-center border border-[#D6D3CB] dark:border-[#2D2C27] px-4 py-2.5 font-mono text-xs min-h-[44px] hover:border-[#111110] dark:hover:border-[#F2F1EC]">
+          Connection Diagnostics
+        </Link>
+      </section>
+
       <section className="border-t border-[#D6D3CB] dark:border-[#2D2C27] pt-6">
-        <button type="button" onClick={() => void wipeAllLocalData()} className="inline-flex items-center gap-2 border border-[#DC2626] px-5 py-2.5 font-mono text-xs text-[#DC2626] min-h-[44px]">
-          <TrashIcon className="w-4 h-4" /> Wipe all local Quick Link data
-        </button>
+        {!confirmWipe ? (
+          <button type="button" onClick={() => setConfirmWipe(true)} className="inline-flex items-center gap-2 border border-[#DC2626] px-5 py-2.5 font-mono text-xs text-[#DC2626] min-h-[44px]">
+            <TrashIcon className="w-4 h-4" /> Wipe all local Quick Link data
+          </button>
+        ) : (
+          <div role="alertdialog" aria-label="Confirm wiping local data" className="flex flex-wrap items-center gap-3 border border-[#DC2626] p-4 bg-white dark:bg-[#171715]">
+            <p className="text-xs font-mono text-[#DC2626] flex-1 min-w-[200px]">Clear all history, recent devices, and settings?</p>
+            <button type="button" onClick={() => setConfirmWipe(false)} className="border border-[#D6D3CB] dark:border-[#2D2C27] px-4 py-2 font-mono text-xs min-h-[40px]">Cancel</button>
+            <button type="button" onClick={() => { setConfirmWipe(false); void wipeAllLocalData(); }} className="bg-[#DC2626] px-4 py-2 font-mono text-xs text-white min-h-[40px]">Confirm wipe</button>
+          </div>
+        )}
       </section>
     </div>
   );

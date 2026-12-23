@@ -35,6 +35,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               className="h-10 md:h-11 w-auto block"
               width={151}
               height={44}
+              fetchPriority="high"
+              decoding="async"
             />
           </Link>
           <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-sm font-medium text-[#5A5852] dark:text-[#9A988F]">
@@ -50,16 +52,24 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               </NavLink>
             ))}
           </nav>
-          <Link
-            to={connectedPeer ? '/device' : '/pair'}
-            className={`inline-flex items-center justify-center px-3.5 py-1.5 font-mono text-[11px] font-medium min-h-[34px] md:min-h-[36px] whitespace-nowrap shrink-0 transition-colors ${
-              connectedPeer
-                ? 'bg-[#FF4F17] text-white hover:bg-[#E03F0C]'
-                : 'bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] hover:bg-[#FF4F17] dark:hover:bg-[#FF4F17] dark:hover:text-white'
-            }`}
-          >
-            {connectedPeer ? 'Connected' : 'Pair device'}
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to="/settings"
+              className="md:hidden inline-flex items-center justify-center border border-[#D6D3CB] dark:border-[#2D2C27] px-2.5 min-h-[34px] font-mono text-[11px] text-[#5A5852] dark:text-[#9A988F] hover:text-[#111110] dark:hover:text-[#F2F1EC]"
+            >
+              Settings
+            </Link>
+            <Link
+              to={connectedPeer ? '/device' : '/pair'}
+              className={`inline-flex items-center justify-center px-3.5 py-1.5 font-mono text-[11px] font-medium min-h-[34px] md:min-h-[36px] whitespace-nowrap shrink-0 transition-colors ${
+                connectedPeer
+                  ? 'bg-[#FF4F17] text-white hover:bg-[#E03F0C]'
+                  : 'bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] hover:bg-[#FF4F17] dark:hover:bg-[#FF4F17] dark:hover:text-white'
+              }`}
+            >
+              {connectedPeer ? 'Connected' : 'Pair device'}
+            </Link>
+          </div>
         </div>
       </header>
 

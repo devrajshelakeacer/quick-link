@@ -2,7 +2,6 @@ services:
   - type: web
     name: quicklink-p2p
     runtime: node
-    rootDir: quick-sync-v2
     plan: free
     buildCommand: npm install --include=dev --no-audit --no-fund && npm run build
     startCommand: npm start

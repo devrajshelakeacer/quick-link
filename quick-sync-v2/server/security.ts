@@ -102,11 +102,9 @@ export class SlidingWindowRateLimiter {
 }
 
 export function getClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.socket.remoteAddress ?? 'unknown';
+  // Rely on Express req.ip which honors `app.set('trust proxy', 1)` safely
+  // instead of trusting the client-controllable first entry of X-Forwarded-For.
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 export function isAllowedOrigin(origin: string | undefined, hostHeader: string | undefined): boolean {
@@ -133,6 +131,7 @@ export function isAllowedOrigin(origin: string | undefined, hostHeader: string |
 
 export function securityHeadersMiddleware(_req: Request, res: Response, next: NextFunction): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
@@ -141,11 +140,12 @@ export function securityHeadersMiddleware(_req: Request, res: Response, next: Ne
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
+        "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: blob:",
-        "connect-src 'self' ws: wss: https:",
+        "connect-src 'self' ws: wss:",
+        "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'",
       ].join('; ')

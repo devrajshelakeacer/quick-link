@@ -8,6 +8,7 @@ export interface RelayObjectMeta {
   objectId: string;
   roomId: string;
   filePath: string;
+  reservedBytes: number;
   sizeBytes: number;
   uploaded: boolean;
   createdAt: number;
@@ -20,6 +21,21 @@ const RELAY_DIR = path.resolve(os.tmpdir(), 'quicksync-v2-encrypted-relay');
 export function getMaxRelayBytes(): number {
   const n = Number(process.env.MAX_RELAY_FILE_BYTES);
   return Number.isFinite(n) && n >= 1024 && n <= 500 * 1024 * 1024 ? Math.floor(n) : DEFAULT_MAX_RELAY_BYTES;
+}
+
+export function getMaxTotalRelayBytes(): number {
+  const n = Number(process.env.MAX_TOTAL_RELAY_BYTES);
+  return Number.isFinite(n) && n >= 1024 && n <= 2 * 1024 * 1024 * 1024 ? Math.floor(n) : 512 * 1024 * 1024;
+}
+
+export function getMaxRelayObjectsPerRoom(): number {
+  const n = Number(process.env.MAX_RELAY_OBJECTS_PER_ROOM);
+  return Number.isFinite(n) && n >= 1 && n <= 20 ? Math.floor(n) : 3;
+}
+
+export function getRelayMaxDownloads(): number {
+  const n = Number(process.env.RELAY_MAX_DOWNLOADS);
+  return Number.isFinite(n) && n >= 1 && n <= 10 ? Math.floor(n) : 1;
 }
 
 export function getRelayTtlSeconds(): number {
@@ -41,13 +57,38 @@ export class RelayStorage {
     return resolved;
   }
 
-  reserve(roomId: string): RelayObjectMeta {
+  get totalUsedBytes(): number {
+    let total = 0;
+    for (const meta of this.objects.values()) {
+      total += meta.uploaded ? meta.sizeBytes : meta.reservedBytes;
+    }
+    return total;
+  }
+
+  activeObjectsForRoom(roomId: string): number {
+    let count = 0;
+    for (const meta of this.objects.values()) {
+      if (meta.roomId === roomId) count += 1;
+    }
+    return count;
+  }
+
+  reserve(roomId: string, expectedSizeBytes = 0): RelayObjectMeta {
+    this.sweepExpired();
+    if (this.activeObjectsForRoom(roomId) >= getMaxRelayObjectsPerRoom()) {
+      throw new Error('ROOM_RELAY_LIMIT');
+    }
+    const reserveSize = Math.max(0, Math.floor(expectedSizeBytes));
+    if (this.totalUsedBytes + reserveSize > getMaxTotalRelayBytes()) {
+      throw new Error('RELAY_QUOTA_EXCEEDED');
+    }
     const objectId = crypto.randomUUID();
     const now = Date.now();
     const meta: RelayObjectMeta = {
       objectId,
       roomId,
       filePath: this.resolveSafePath(objectId),
+      reservedBytes: reserveSize,
       sizeBytes: 0,
       uploaded: false,
       createdAt: now,
@@ -130,6 +171,10 @@ export class RelayStorage {
     const meta = this.get(objectId);
     if (!meta || !meta.uploaded || !fs.existsSync(meta.filePath)) {
       if (meta) this.delete(objectId);
+      return null;
+    }
+    if (meta.downloadCount >= getRelayMaxDownloads()) {
+      this.delete(objectId);
       return null;
     }
     meta.downloadCount += 1;

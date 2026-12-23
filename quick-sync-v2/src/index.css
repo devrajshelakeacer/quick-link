@@ -70,3 +70,71 @@
     linear-gradient(to right, rgba(242, 241, 236, 0.06) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(242, 241, 236, 0.06) 1px, transparent 1px);
 }
+
+.ql-progress-bar {
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ql-press {
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ql-press:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ql-enter {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes ql-toast-in {
+    from {
+      opacity: 0;
+      transform: translate3d(12px, 0, 0) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes ql-signal-pulse {
+    0% {
+      opacity: 0.45;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.16);
+    }
+  }
+
+  .ql-enter {
+    animation: ql-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .ql-enter-delay {
+    animation-delay: 60ms;
+    animation-fill-mode: both;
+  }
+
+  .ql-toast-in {
+    animation: ql-toast-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .ql-signal-pulse {
+    animation: ql-signal-pulse 2.2s ease-out infinite;
+    will-change: transform, opacity;
+  }
+}
+

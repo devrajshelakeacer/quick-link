@@ -9,7 +9,7 @@ type Tab = 'files' | 'text' | 'link';
 
 export const SendPage: React.FC = () => {
   useDocumentMeta('Send Files, Text & Links — Quick Link', 'Send files, media, text snippets, or validated links directly over WebRTC P2P.');
-  const { connectedPeer, activeMethod, webrtcPhase, rtcConfig, transfers, sendFiles, sendText, sendLink, cancelTransfer, retryTransfer, pushToast } = useQuickSync();
+  const { connectedPeer, activeMethod, webrtcPhase, rtcConfig, stagedFiles, setStagedFiles, transfers, sendFiles, sendText, sendLink, cancelTransfer, retryTransfer, pushToast } = useQuickSync();
   const [tab, setTab] = useState<Tab>('files');
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -19,6 +19,13 @@ export const SendPage: React.FC = () => {
   const [linkTitle, setLinkTitle] = useState('');
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (stagedFiles.length > 0) {
+      setFiles((prev) => [...prev, ...stagedFiles]);
+      setStagedFiles([]);
+    }
+  }, [stagedFiles, setStagedFiles]);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -45,9 +52,10 @@ export const SendPage: React.FC = () => {
   const outgoing = transfers.filter((t) => t.direction === 'sent').slice(0, 8);
   const linkCheck = linkUrl.trim() ? validateShareUrl(linkUrl) : null;
   const maxRelayBytes = rtcConfig?.maxRelayFileBytes ?? DEFAULT_MAX_RELAY_BYTES;
+  const tabs: Tab[] = ['files', 'text', 'link'];
 
   const transmitFiles = async () => {
-    if (!files.length) return;
+    if (!files.length || !connectedPeer) return;
     setSending(true);
     const batch = [...files];
     setFiles([]);
@@ -56,7 +64,7 @@ export const SendPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 ql-enter">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#111110] dark:border-[#F2F1EC] pb-5">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold">Send</h1>
@@ -67,16 +75,35 @@ export const SendPage: React.FC = () => {
         {!connectedPeer && <Link to="/pair" className="inline-flex items-center gap-2 bg-[#FF4F17] px-4 py-2.5 font-mono text-xs text-white min-h-[42px]">Pair device <ArrowRightIcon className="w-3.5 h-3.5" /></Link>}
       </div>
 
-      <div className="flex gap-8 border-b border-[#D6D3CB] dark:border-[#2D2C27]" role="tablist">
-        {(['files', 'text', 'link'] as const).map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`pb-3 font-mono text-xs uppercase border-b-2 -mb-[1px] ${tab === id ? 'border-[#FF4F17] font-semibold' : 'border-transparent text-[#5A5852] dark:text-[#9A988F]'}`}>
+      <div
+        className="flex gap-8 border-b border-[#D6D3CB] dark:border-[#2D2C27]"
+        role="tablist"
+        aria-label="Send mode"
+        onKeyDown={(e) => {
+          const idx = tabs.indexOf(tab);
+          if (e.key === 'ArrowRight') { e.preventDefault(); setTab(tabs[(idx + 1) % tabs.length]); }
+          if (e.key === 'ArrowLeft') { e.preventDefault(); setTab(tabs[(idx - 1 + tabs.length) % tabs.length]); }
+        }}
+      >
+        {tabs.map((id) => (
+          <button
+            key={id}
+            id={`tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            className={`pb-3 font-mono text-xs uppercase border-b-2 -mb-[1px] ${tab === id ? 'border-[#FF4F17] font-semibold' : 'border-transparent text-[#5A5852] dark:text-[#9A988F]'}`}
+          >
             {id}
           </button>
         ))}
       </div>
 
       {tab === 'files' && (
-        <div className="space-y-6">
+        <div id="panel-files" role="tabpanel" aria-labelledby="tab-files" className="space-y-6">
           <div
             role="button"
             tabIndex={0}
@@ -110,7 +137,7 @@ export const SendPage: React.FC = () => {
                 ))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <select value={overrideMethod} onChange={(e) => setOverrideMethod(e.target.value as 'auto' | TransferMethod)} className="border border-[#111110]/30 dark:border-[#F2F1EC]/25 bg-white dark:bg-[#171715] px-3 py-2 font-mono text-xs min-h-[42px]">
+                <select aria-label="Transfer method" value={overrideMethod} onChange={(e) => setOverrideMethod(e.target.value as 'auto' | TransferMethod)} className="border border-[#111110]/30 dark:border-[#F2F1EC]/25 bg-white dark:bg-[#171715] px-3 py-2 font-mono text-xs min-h-[42px]">
                   <option value="auto">Auto ({webrtcPhase === 'connected' ? 'Direct P2P' : 'Encrypted Relay'})</option>
                   <option value="webrtc-p2p">Direct WebRTC P2P</option>
                   <option value="cloud-relay">Encrypted Cloud Relay</option>
@@ -125,7 +152,7 @@ export const SendPage: React.FC = () => {
       )}
 
       {tab === 'text' && (
-        <form onSubmit={(e) => { e.preventDefault(); setSending(true); void sendText(textValue).then((ok) => { setSending(false); if (ok) setTextValue(''); }); }} className="space-y-4 max-w-3xl">
+        <form id="panel-text" role="tabpanel" aria-labelledby="tab-text" onSubmit={(e) => { e.preventDefault(); setSending(true); void sendText(textValue).then((ok) => { setSending(false); if (ok) setTextValue(''); }); }} className="space-y-4 max-w-3xl">
           <div className="flex justify-between font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">
             <label htmlFor="ql-text">PLAIN TEXT</label>
             <span>{textValue.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()}</span>
@@ -138,7 +165,7 @@ export const SendPage: React.FC = () => {
       )}
 
       {tab === 'link' && (
-        <form onSubmit={(e) => { e.preventDefault(); setSending(true); void sendLink(linkUrl, linkTitle).then((ok) => { setSending(false); if (ok) { setLinkUrl(''); setLinkTitle(''); } }); }} className="space-y-4 max-w-2xl">
+        <form id="panel-link" role="tabpanel" aria-labelledby="tab-link" onSubmit={(e) => { e.preventDefault(); setSending(true); void sendLink(linkUrl, linkTitle).then((ok) => { setSending(false); if (ok) { setLinkUrl(''); setLinkTitle(''); } }); }} className="space-y-4 max-w-2xl">
           <div>
             <label htmlFor="ql-link" className="block font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">URL</label>
             <input id="ql-link" type="text" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://example.com" className="mt-1.5 w-full border border-[#111110]/30 dark:border-[#F2F1EC]/25 bg-white dark:bg-[#171715] px-4 py-3 font-mono text-sm min-h-[48px]" />
@@ -173,8 +200,17 @@ export const SendPage: React.FC = () => {
                     {item.status === 'failed' && item.kind === 'file' && <button type="button" onClick={() => void retryTransfer(item.transferId)} className="inline-flex items-center gap-1 border border-[#FF4F17] px-3 py-1 font-mono text-xs text-[#FF4F17]"><RetryIcon className="w-3.5 h-3.5" /> Retry</button>}
                   </div>
                   {(item.status === 'transferring' || item.status === 'verifying') && (
-                    <div className="h-1.5 w-full bg-[#EAE8E2] dark:bg-[#2D2C27]">
-                      <div className="h-full bg-[#FF4F17]" style={{ width: `${Math.round(item.progress * 100)}%` }} />
+                    <div className="space-y-1">
+                      <div className="flex justify-between font-mono text-[11px] text-[#5A5852] dark:text-[#9A988F] tabular-nums">
+                        <span>{item.status === 'verifying' ? 'Verifying…' : `${Math.round(item.progress * 100)}%`}</span>
+                        <span>
+                          {formatBytes(item.bytesTransferred)} / {formatBytes(item.sizeBytes)}
+                          {item.speedBps > 0 ? ` · ${formatBytes(item.speedBps)}/s` : ''}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full bg-[#EAE8E2] dark:bg-[#2D2C27]">
+                        <div className="h-full w-full bg-[#FF4F17] ql-progress-bar" style={{ transform: `scaleX(${Math.max(0, Math.min(1, item.progress))})` }} />
+                      </div>
                     </div>
                   )}
                   {item.error && <p className="font-mono text-xs text-[#DC2626]">{item.error}</p>}

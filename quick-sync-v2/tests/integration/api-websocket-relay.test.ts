@@ -79,11 +79,22 @@ describe('Quick Sync v2 API, WebSocket & Relay Integration', () => {
     expect((await fetch(`${baseUrl}${upAuth.uploadUrl}`, { method: 'PUT', headers: { 'X-Relay-Token': upAuth.uploadToken, 'Content-Type': 'application/octet-stream' }, body: cipher })).status).toBe(201);
 
     const dlAuth = await (await fetch(`${baseUrl}/api/relay/download-token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${guest.sessionToken}` }, body: JSON.stringify({ roomId: host.roomId, objectId: upAuth.objectId }) })).json();
+    // Query-string token must be rejected to prevent log leakage
+    expect((await fetch(`${baseUrl}${dlAuth.downloadUrl}?token=${encodeURIComponent(dlAuth.downloadToken)}`)).status).toBe(401);
+
+    // Header auth downloads successfully and auto-deletes after one-time delivery
     const dlRes = await fetch(`${baseUrl}${dlAuth.downloadUrl}`, { headers: { 'X-Relay-Token': dlAuth.downloadToken } });
     expect(dlRes.status).toBe(200);
     expect(Array.from(new Uint8Array(await dlRes.arrayBuffer()))).toEqual([10, 20, 30, 40]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(handle.relayStorage.activeObjectCount).toBe(0);
 
-    // Host WS room:leave cleans up orphaned relay object
+    // Security header check
+    expect(dlRes.headers.get('x-frame-options')).toBe('DENY');
+
+    // Upload a fresh undownloaded object and verify host WS room:leave cleans it up
+    const upAuth2 = await (await fetch(`${baseUrl}/api/relay/upload-token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.sessionToken}` }, body: JSON.stringify({ roomId: host.roomId, sizeBytes: cipher.byteLength }) })).json();
+    expect((await fetch(`${baseUrl}${upAuth2.uploadUrl}`, { method: 'PUT', headers: { 'X-Relay-Token': upAuth2.uploadToken, 'Content-Type': 'application/octet-stream' }, body: cipher })).status).toBe(201);
     expect(handle.relayStorage.activeObjectCount).toBe(1);
     hWs.ws.send(JSON.stringify({ type: 'room:leave' }));
     await new Promise((r) => setTimeout(r, 100));

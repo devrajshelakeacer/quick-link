@@ -12,7 +12,7 @@ export const ToastRegion: React.FC = () => {
         <div
           key={t.id}
           role={t.tone === 'error' ? 'alert' : 'status'}
-          className={`flex items-start gap-3 border bg-white dark:bg-[#171715] p-3.5 text-sm ${
+          className={`ql-toast-in flex items-start gap-3 border bg-white dark:bg-[#171715] p-3.5 text-sm ${
             t.tone === 'error' ? 'border-[#DC2626]' : t.tone === 'warning' ? 'border-[#FF4F17]' : 'border-[#111110] dark:border-[#F2F1EC]'
           }`}
         >

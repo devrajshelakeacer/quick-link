@@ -4,9 +4,11 @@ import { formatBytes } from '../../packages/shared/index.ts';
 import { DeviceIcon } from '../components/DeviceIcon.tsx';
 import { DisconnectIcon } from '../components/Icons.tsx';
 import { useQuickSync } from '../contexts/QuickSyncContext.tsx';
+import { useDocumentMeta } from '../hooks/useDocumentMeta.ts';
 
 export const DevicePage: React.FC = () => {
-  const { connectedPeer, session, signalState, webrtcPhase, activeMethod, connectionStats, disconnectSession } = useQuickSync();
+  useDocumentMeta('Connection Diagnostics — Quick Link', 'Inspect live WebRTC transport, ECDH E2EE status, RTT, and peer diagnostics.');
+  const { connectedPeer, session, signalState, webrtcPhase, e2eeReady, activeMethod, connectionStats, disconnectSession } = useQuickSync();
 
   if (!connectedPeer || !session) {
     return (
@@ -36,6 +38,7 @@ export const DevicePage: React.FC = () => {
       <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         {[
           ['Active transport', activeMethod === 'webrtc-p2p' ? 'Direct WebRTC' : 'Encrypted Relay'],
+          ['E2EE signalling', e2eeReady ? 'ECDH P-256 Active' : 'Negotiating'],
           ['Signalling WS', signalState],
           ['WebRTC phase', webrtcPhase],
           ['Round-trip time', connectionStats.rttMs !== null ? `${connectionStats.rttMs} ms` : '—'],

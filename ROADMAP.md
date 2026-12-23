@@ -1,16 +1,17 @@
-# Roadmap — Quick Sync
+# Roadmap — Quick Link (formerly Quick Sync)
 
-## Current Release Candidate (`v1.0.0-rc.1`)
-- Browser-first QR & 6-character device pairing with explicit host approval
-- WebRTC `RTCDataChannel` chunked binary P2P transfers with flow control
-- Client-side AES-256-GCM encrypted Cloud Relay fallback
-- Text & validated link sharing with safe external link gate
-- Installable PWA with metadata-only local IndexedDB history
-- Express + `ws` server and Cloudflare Workers + Durable Objects + R2 target
+## Shipped (`v2.1.0` — `quick-sync-v2/`)
+- Browser-first QR & 6-character device pairing with explicit host approval and non-auto-hosting `/pair`
+- Optional in-browser `BarcodeDetector` camera QR scanner
+- WebRTC `RTCDataChannel` chunked binary P2P transfers with flow control and live progress/speed on both Send & Receive
+- Ephemeral **ECDH P-256 + AES-256-GCM** encrypted `control:relay` fallback with **upload-after-accept** and **one-time auto-delete**
+- Global/per-room relay quotas, `MAX_ACTIVE_ROOMS`, `req.ip` rate limiting, strict CSP (`script-src 'self'`), and `X-Frame-Options: DENY`
+- GPU-composited pure CSS motion system (`prefers-reduced-motion`-safe) and Core Web Vitals optimizations
 
-## Near-Term Enhancements
-- **In-browser QR Camera Scanner**: Add optional WebRTC camera QR scanner on `/pair` (`BarcodeDetector` + fallback) alongside existing 6-character code & scanned-URL deep links.
-- **Pause / Resume for Large Files**: Offset-based chunk resumption across reconnections using `QSYN` frame indices.
+## Remaining Next / Later Enhancements
+- **Managed TURN Credentials**: Configure Cloudflare Calls TURN / Metered TURN env vars on Render for strict symmetric NATs.
+- **Unify Cloudflare Workers + R2 (`workers/`)**: Migrate ephemeral in-memory rooms and `os.tmpdir()` relay blobs to Durable Objects + R2.
+- **Streaming File-System Saves + Pause/Resume**: OPFS / `showSaveFilePicker` streaming and offset-based chunk resumption over `QSYN` frames.
+- **Async One-Time Share Links**: Upload encrypted blob with key in URL `#hash` so recipients can download when sender is offline.
 - **Cross-Browser CI Matrix**: Automated Playwright runs on Firefox and WebKit alongside Chromium.
-- **Streaming File-System Saves**: Optional File System Access API (`showSaveFilePicker`) streaming directly to disk for multi-hundred-megabyte files on Chromium desktop without buffering in memory.
-- **Cloudflare Workers Analytics Engine**: Aggregate edge metrics binding for multi-region Worker deployments.
+- **Context Decomposition & v1 Root Cleanup**: Split `QuickSyncContext.tsx` and retire legacy root `src/`/`server/` once confirmed.

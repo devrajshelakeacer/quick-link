@@ -56,6 +56,52 @@ export async function decryptFromRelay(ciphertext: ArrayBuffer, keyB64: string, 
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
 }
 
+export async function generateEcdhKeyPair(): Promise<CryptoKeyPair> {
+  return crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+}
+
+export async function exportPublicKeyJwk(publicKey: CryptoKey): Promise<JsonWebKey> {
+  return crypto.subtle.exportKey('jwk', publicKey);
+}
+
+export async function deriveSharedAesKey(privateKey: CryptoKey, peerPublicJwk: JsonWebKey): Promise<CryptoKey> {
+  const peerPub = await crypto.subtle.importKey(
+    'jwk',
+    peerPublicJwk,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'ECDH', public: peerPub },
+    privateKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptControlPayload<T>(
+  sharedKey: CryptoKey,
+  payload: T
+): Promise<{ type: 'e2ee:envelope'; iv: string; ct: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(JSON.stringify(payload));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, encoded);
+  return { type: 'e2ee:envelope', iv: arrayBufferToBase64(iv.buffer), ct: arrayBufferToBase64(ct) };
+}
+
+export async function decryptControlPayload<T>(
+  sharedKey: CryptoKey,
+  envelope: { iv: string; ct: string }
+): Promise<T> {
+  const iv = new Uint8Array(base64ToArrayBuffer(envelope.iv));
+  if (iv.byteLength !== 12) throw new Error('Invalid E2EE envelope IV length');
+  const ct = base64ToArrayBuffer(envelope.ct);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, sharedKey, ct);
+  return JSON.parse(new TextDecoder().decode(plain)) as T;
+}
+
 export function randomUuid(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));

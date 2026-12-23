@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { decryptFromRelay, encryptForRelay, sha256HexBuffer } from '../../src/services/crypto.ts';
+import {
+  decryptControlPayload,
+  decryptFromRelay,
+  deriveSharedAesKey,
+  encryptControlPayload,
+  encryptForRelay,
+  exportPublicKeyJwk,
+  generateEcdhKeyPair,
+  sha256HexBuffer,
+} from '../../src/services/crypto.ts';
 import { decodeChunkFrame, encodeChunkFrame } from '../../src/services/framing.ts';
 
 describe('QSYN v1 framing & AES-256-GCM crypto (SRS FR-8.4, FR-8.7, FR-8.8)', () => {
@@ -28,5 +37,21 @@ describe('QSYN v1 framing & AES-256-GCM crypto (SRS FR-8.4, FR-8.7, FR-8.8)', ()
     await expect(decryptFromRelay(tampered.buffer, keyB64, ivB64)).rejects.toThrow();
     await expect(decryptFromRelay(ciphertext, btoa('short'), ivB64)).rejects.toThrow();
     await expect(decryptFromRelay(ciphertext, keyB64, btoa('short'))).rejects.toThrow();
+  });
+
+  it('derives matching ECDH P-256 keys and encrypts control envelopes end-to-end', async () => {
+    const alice = await generateEcdhKeyPair();
+    const bob = await generateEcdhKeyPair();
+    const aliceKey = await deriveSharedAesKey(alice.privateKey, await exportPublicKeyJwk(bob.publicKey));
+    const bobKey = await deriveSharedAesKey(bob.privateKey, await exportPublicKeyJwk(alice.publicKey));
+
+    const secret = { type: 'text:message', content: 'top-secret relay message', keyB64: 'abc' };
+    const env = await encryptControlPayload(aliceKey, secret);
+    expect(env.type).toBe('e2ee:envelope');
+    expect(JSON.stringify(env)).not.toContain('top-secret');
+
+    const opened = await decryptControlPayload<typeof secret>(bobKey, env);
+    expect(opened).toEqual(secret);
+    await expect(decryptControlPayload(bobKey, { ...env, ct: btoa('corrupted') })).rejects.toThrow();
   });
 });

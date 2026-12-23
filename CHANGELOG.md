@@ -1,4 +1,20 @@
-# Changelog — Quick Sync
+# Changelog — Quick Link (formerly Quick Sync)
+
+## [2.1.0] — 2026-12-23 (Audit Hardening, E2EE Signalling, UX & CWV Motion)
+### Added
+- Ephemeral **ECDH P-256 + AES-256-GCM** handshake (`e2ee:pubkey` / `e2ee:envelope`) encrypting all `control:relay` fallback messages (including relay decryption keys, text, and links) end-to-end (`quick-sync-v2/src/services/crypto.ts`, `quick-sync-v2/src/contexts/QuickSyncContext.tsx`).
+- **Upload-after-accept** cloud relay flow: `transfer:offer` is sent before encrypting/uploading; encrypted relay metadata is delivered in `transfer:complete` only after recipient approval.
+- Global relay disk quota (`MAX_TOTAL_RELAY_BYTES`, default 512 MB), per-room active object cap (`MAX_RELAY_OBJECTS_PER_ROOM`, default 3), one-time download auto-delete (`RELAY_MAX_DOWNLOADS`, default 1), and `MAX_ACTIVE_ROOMS` cap (default 500).
+- `ErrorBoundary` wrapping `App`, optional `BarcodeDetector` in-app QR scanner on `/pair`, `E2EE signalling` diagnostics on `/device`, mobile header `Settings` link, `Help & Security` / `Connection Diagnostics` links in Settings, confirmation dialogs for Wipe Data / Clear History, History `When` column + filter `aria-label`, and `pwa-maskable-512x512.png` in `manifest.webmanifest`.
+- Live progress bar, percentage, and speed indicator on both `SendPage` and `ReceivePage`, plus `stagedFiles` context so unpaired drops on `HomePage` are preserved.
+- GPU-composited pure CSS animation system (`transform`/`opacity` only, `prefers-reduced-motion`-safe, zero JS animation libraries) and Core Web Vitals optimizations (non-blocking Google Fonts preload, immutable `/assets/*` caching, `react-vendor` chunk splitting, `scaleX` progress bars, `fetchPriority="high"` logo).
+
+### Security & Fixes
+- Switched `getClientIp()` to Express `req.ip` to prevent `X-Forwarded-For` rate-limit spoofing.
+- Removed `?token=` query-string auth on `GET /api/relay/objects/:objectId/download` and added rate limiting.
+- Externalized inline dark-mode init to `public/theme-init.js` to enforce strict `script-src 'self'`, added `X-Frame-Options: DENY` and `frame-ancestors 'none'`, tightened `connect-src` to `'self' ws: wss:`, destroyed unknown WebSocket upgrades, and validated `room:join` credential types.
+- Fixed `vite.config.ts` `transformIndexHtml.order: 'pre'` to eliminate `%VITE_SITE_URL%` build warnings, fixed `quick-sync-v2/render.yaml` redundant `rootDir`, stopped auto-creating host rooms on `/pair` load, and fixed `retryFilesRef` cleanup on reject/cancel.
+- Updated `SendPage` tabs with full ARIA `tablist`/`tabpanel` + Arrow-key navigation, `SettingsPage` device-name sync, and `DevicePage` document metadata.
 
 ## [1.0.0-rc.1] — 2026-12-22
 ### Added

@@ -44,7 +44,7 @@ export const ReceivePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 ql-enter">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#111110] dark:border-[#F2F1EC] pb-5">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold">Receive</h1>
@@ -115,6 +115,21 @@ export const ReceivePage: React.FC = () => {
                     <div className="flex gap-2">
                       <button type="button" onClick={() => void copy(item.transferId, item.linkUrl!)} className="inline-flex items-center gap-1 border border-[#111110] dark:border-[#F2F1EC] px-3 py-1.5 font-mono text-xs"><CopyIcon className="w-3.5 h-3.5" /> Copy</button>
                       <button type="button" onClick={() => setConfirmUrl(item.linkUrl!)} className="inline-flex items-center gap-1 bg-[#111110] dark:bg-[#F2F1EC] text-[#F2F1EC] dark:text-[#111110] px-3 py-1.5 font-mono text-xs"><ExternalLinkIcon className="w-3.5 h-3.5" /> Open link</button>
+                    </div>
+                  </div>
+                )}
+
+                {(item.status === 'transferring' || item.status === 'verifying') && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between font-mono text-[11px] text-[#5A5852] dark:text-[#9A988F] tabular-nums">
+                      <span>{item.status === 'verifying' ? 'Verifying SHA-256…' : `${Math.round(item.progress * 100)}%`}</span>
+                      <span>
+                        {formatBytes(item.bytesTransferred)} / {formatBytes(item.sizeBytes)}
+                        {item.speedBps > 0 ? ` · ${formatBytes(item.speedBps)}/s` : ''}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-[#EAE8E2] dark:bg-[#2D2C27]">
+                      <div className="h-full w-full bg-[#FF4F17] ql-progress-bar" style={{ transform: `scaleX(${Math.max(0, Math.min(1, item.progress))})` }} />
                     </div>
                   </div>
                 )}

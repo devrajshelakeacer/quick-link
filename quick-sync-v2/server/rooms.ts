@@ -37,6 +37,11 @@ export function getSessionTtlMs(): number {
   return Number.isFinite(sec) && sec >= 60 && sec <= 3600 ? Math.floor(sec) * 1000 : 10 * 60 * 1000;
 }
 
+export function getMaxActiveRooms(): number {
+  const n = Number(process.env.MAX_ACTIVE_ROOMS);
+  return Number.isFinite(n) && n >= 10 && n <= 10_000 ? Math.floor(n) : 500;
+}
+
 export class RoomManager {
   private rooms = new Map<string, PairingRoom>();
   private codeToRoomId = new Map<string, string>();
@@ -51,6 +56,12 @@ export class RoomManager {
   }
 
   createRoom(deviceNameRaw: string, deviceTypeRaw: unknown): RoomCreateResponse {
+    if (this.rooms.size >= getMaxActiveRooms()) {
+      this.sweepExpired();
+      if (this.rooms.size >= getMaxActiveRooms()) {
+        throw new Error('SERVER_FULL');
+      }
+    }
     const now = Date.now();
     const expiresAt = now + getSessionTtlMs();
     const roomId = crypto.randomUUID();
@@ -132,7 +143,7 @@ export class RoomManager {
 
     const existingGuests = Array.from(room.peers.values()).filter((p) => p.role === 'guest');
     if (existingGuests.length >= 2) {
-      return { ok: false, code: 'PAIRING_FAILED', message: 'This session already has a pending or connected device.' };
+      return { ok: false, code: 'PAIRING_FAILED', message: 'This session has reached its maximum of 2 guest devices.' };
     }
 
     if (cleanNonce) {

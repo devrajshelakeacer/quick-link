@@ -13,7 +13,7 @@ import {
   type SignalClientMessage,
 } from '../packages/shared/index.ts';
 import { AggregateAnalyticsStore } from './analytics.ts';
-import { RelayStorage, getMaxRelayBytes, getRelayTtlSeconds } from './relay.ts';
+import { RelayStorage, getMaxRelayBytes, getRelayMaxDownloads, getRelayTtlSeconds } from './relay.ts';
 import { RoomManager, getSessionTtlMs } from './rooms.ts';
 import {
   SlidingWindowRateLimiter,
@@ -162,12 +162,19 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
 
   app.post('/api/rooms', (req, res) => {
     if (!pairLimiter.allow(getClientIp(req))) return sendError(res, 'RATE_LIMITED', 'Too many pairing requests.', 429);
-    const created = roomManager.createRoom(
-      typeof req.body?.deviceName === 'string' ? req.body.deviceName : 'My Device',
-      req.body?.deviceType
-    );
-    analytics.record('pairing_started');
-    res.status(201).json(created);
+    try {
+      const created = roomManager.createRoom(
+        typeof req.body?.deviceName === 'string' ? req.body.deviceName : 'My Device',
+        req.body?.deviceType
+      );
+      analytics.record('pairing_started');
+      res.status(201).json(created);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'SERVER_FULL') {
+        return sendError(res, 'RATE_LIMITED', 'Server is temporarily at room capacity. Please try again shortly.', 503);
+      }
+      return sendError(res, 'CONNECTION_FAILED', 'Could not create pairing room.', 500);
+    }
   });
 
   app.post('/api/rooms/join', (req, res) => {
@@ -244,7 +251,19 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
     if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > maxBytes) {
       return sendError(res, 'FILE_TOO_LARGE', 'Encrypted payload exceeds relay limit.', 413);
     }
-    const meta = relayStorage.reserve(roomId);
+    let meta;
+    try {
+      meta = relayStorage.reserve(roomId, sizeBytes);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      if (code === 'ROOM_RELAY_LIMIT') {
+        return sendError(res, 'RATE_LIMITED', 'Too many active relay uploads for this room.', 429);
+      }
+      if (code === 'RELAY_QUOTA_EXCEEDED') {
+        return sendError(res, 'UPLOAD_FAILED', 'Relay storage is temporarily full. Please try again shortly.', 507);
+      }
+      return sendError(res, 'UPLOAD_FAILED', 'Could not reserve relay storage.', 500);
+    }
     const uploadToken = signRelayToken({
       objectId: meta.objectId,
       roomId,
@@ -313,9 +332,9 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
   });
 
   app.get('/api/relay/objects/:objectId/download', (req, res) => {
+    if (!apiLimiter.allow(getClientIp(req))) return sendError(res, 'RATE_LIMITED', 'Too many requests.', 429);
     if (!isValidUuid(req.params.objectId)) return sendError(res, 'DOWNLOAD_FAILED', 'Invalid object identifier.', 400);
-    const qTok = typeof req.query.token === 'string' ? req.query.token : '';
-    const relayToken = (req.headers['x-relay-token'] as string | undefined) ?? extractBearer(req) ?? qTok;
+    const relayToken = (req.headers['x-relay-token'] as string | undefined) ?? extractBearer(req) ?? '';
     const verified = verifyRelayToken(relayToken);
     if (!verified || verified.action !== 'download' || verified.objectId !== req.params.objectId) {
       return sendError(res, 'UNAUTHORIZED', 'Invalid or expired download token.', 401);
@@ -328,6 +347,11 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
     res.setHeader('Content-Length', String(result.meta.sizeBytes));
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.on('finish', () => {
+      if (result.meta.downloadCount >= getRelayMaxDownloads()) {
+        relayStorage.delete(req.params.objectId);
+      }
+    });
     result.stream.on('error', () => {
       if (!res.headersSent) sendError(res, 'DOWNLOAD_FAILED', 'Stream interrupted.', 500);
       else res.end();
@@ -382,6 +406,8 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
       const pathname = new URL(req.url || '/', 'http://localhost').pathname;
       if (pathname === '/ws/signal') {
         wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+      } else {
+        socket.destroy();
       }
     } catch {
       socket.destroy();
@@ -428,6 +454,11 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
       }
 
       if (msg.type === 'room:join') {
+        if (typeof msg.roomId !== 'string' || typeof msg.token !== 'string' || !msg.roomId || !msg.token) {
+          ws.send(JSON.stringify({ type: 'error', code: 'UNAUTHORIZED', message: 'Invalid room credentials.' }));
+          ws.close(4000, 'Unauthorized');
+          return;
+        }
         const auth = roomManager.authenticatePeer(msg.roomId, msg.token);
         if (!auth) {
           ws.send(JSON.stringify({ type: 'error', code: 'SESSION_EXPIRED', message: 'Session expired or unauthorized.' }));
@@ -565,8 +596,23 @@ export function createQuickSyncServer(options: CreateServerOptions = {}): QuickS
     } else {
       const fs = await import('node:fs');
       const staticRoot = fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : path.resolve(ROOT_DIR, 'dist');
-      app.use(express.static(staticRoot));
-      app.get('*', (_req, res) => res.sendFile(path.join(staticRoot, 'index.html')));
+      app.use(
+        express.static(staticRoot, {
+          setHeaders: (res, filePath) => {
+            if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            } else if (filePath.endsWith('.html')) {
+              res.setHeader('Cache-Control', 'no-cache');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+            }
+          },
+        })
+      );
+      app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(path.join(staticRoot, 'index.html'));
+      });
     }
   }
 

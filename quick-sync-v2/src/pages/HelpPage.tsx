@@ -13,7 +13,7 @@ export const HelpPage: React.FC = () => {
     {[
       ['Zero-account rooms', 'Every pairing session creates a temporary UUID room, a 6-character code, and a hashed pairing secret that expire automatically.'],
       ['Direct WebRTC P2P', 'Files, media, text, and links move directly between browsers over DTLS-encrypted RTCDataChannel using 64 KB QSYN v1 frames.'],
-      ['AES-256-GCM relay fallback', 'When strict firewalls block direct P2P, payloads are encrypted client-side before upload. Keys never touch relay storage, and blobs are deleted upon verified download or TTL expiry.'],
+      ['AES-256-GCM relay fallback', 'When strict firewalls block direct P2P, files are uploaded only after the recipient accepts and encrypted client-side with a fresh AES-256-GCM key. Fallback control messages and keys are wrapped via an ephemeral ECDH P-256 shared secret, and relay blobs are deleted immediately after one-time delivery or TTL expiry.'],
       ['SHA-256 integrity verification', 'Every received file and text payload is hashed and verified before being marked completed.'],
       ['Metadata-only local history', 'IndexedDB stores transfer metadata only—never file contents, text snippets, or URLs. Session tokens stay strictly in memory.'],
     ].map(([title, body]) => (

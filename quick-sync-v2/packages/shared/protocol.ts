@@ -123,6 +123,12 @@ export interface TransferCompleteMessage {
   transferId: string;
   sha256: string;
   totalBytes: number;
+  relay?: {
+    objectId: string;
+    keyB64: string;
+    ivB64: string;
+    encryptedSize: number;
+  };
 }
 
 export interface TransferAckMessage {
@@ -152,13 +158,26 @@ export interface LinkShareMessage {
   sentAt: number;
 }
 
+export interface E2eePubKeyMessage {
+  type: 'e2ee:pubkey';
+  jwk: JsonWebKey;
+}
+
+export interface E2eeEnvelopeMessage {
+  type: 'e2ee:envelope';
+  iv: string;
+  ct: string;
+}
+
 export type TransferControlMessage =
   | FileOfferMessage
   | TransferDecisionMessage
   | TransferCompleteMessage
   | TransferAckMessage
   | TextShareMessage
-  | LinkShareMessage;
+  | LinkShareMessage
+  | E2eePubKeyMessage
+  | E2eeEnvelopeMessage;
 
 export type SignalClientMessage =
   | { type: 'room:join'; roomId: string; token: string; deviceName: string; deviceType: DeviceType }

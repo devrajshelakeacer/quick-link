@@ -23,13 +23,23 @@ export const PairPage: React.FC = () => {
   const [isJoining, setIsJoining] = useState(false);
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [sessionTotalMs, setSessionTotalMs] = useState(10 * 60 * 1000);
+  const [scanning, setScanning] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const autoJoinedRef = useRef(false);
-  const autoHostedRef = useRef(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (session) {
+      const span = session.expiresAt - Date.now();
+      if (span > sessionTotalMs) setSessionTotalMs(span);
+    }
+  }, [session, sessionTotalMs]);
 
   useEffect(() => {
     if (autoJoinedRef.current) return;
@@ -49,12 +59,71 @@ export const PairPage: React.FC = () => {
     }
   }, [joinSession, searchParams, setSearchParams]);
 
-  useEffect(() => {
-    if (session || isStarting || isJoining || autoJoinedRef.current || autoHostedRef.current) return;
-    autoHostedRef.current = true;
-    setIsStarting(true);
-    void startHostingSession().finally(() => setIsStarting(false));
-  }, [session, isStarting, isJoining, startHostingSession]);
+  const stopScanner = () => {
+    setScanning(false);
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopScanner(), []);
+
+  const startScanner = async () => {
+    const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
+    if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+      pushToast({ tone: 'warning', message: 'In-app QR scanning is unavailable in this browser. Use your camera app or enter the 6-character code.' });
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      streamRef.current = stream;
+      setScanning(true);
+      const detector = new Detector({ formats: ['qr_code'] });
+      window.setTimeout(async () => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
+        const poll = async () => {
+          if (!streamRef.current || !videoRef.current) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            const raw = codes[0]?.rawValue;
+            if (raw) {
+              stopScanner();
+              try {
+                const parsed = new URL(raw);
+                const r = parsed.searchParams.get('room');
+                const s = parsed.searchParams.get('secret');
+                if (r && s) {
+                  setIsJoining(true);
+                  await joinSession({ roomId: r, pairingSecret: s });
+                  setIsJoining(false);
+                  return;
+                }
+              } catch {
+                // ignore non-URL QR
+              }
+              const cleaned = normalizePairingCode(raw);
+              if (cleaned.length === 6) {
+                setJoinCode(cleaned);
+                pushToast({ tone: 'info', message: `Scanned code ${cleaned}` });
+              }
+              return;
+            }
+          } catch {
+            // keep polling
+          }
+          if (streamRef.current) window.setTimeout(() => void poll(), 350);
+        };
+        void poll();
+      }, 80);
+    } catch {
+      stopScanner();
+      pushToast({ tone: 'warning', message: 'Camera permission denied. Enter the 6-character code instead.' });
+    }
+  };
 
   const pairingUrl = useMemo(() => {
     if (!session || session.role !== 'host' || !session.pairingSecret) return '';
@@ -71,7 +140,7 @@ export const PairPage: React.FC = () => {
   }, [pairingUrl]);
 
   const remainingMs = session ? Math.max(0, session.expiresAt - nowMs) : 0;
-  const expiryPct = session ? Math.max(0, Math.min(100, Math.round((remainingMs / (10 * 60 * 1000)) * 100))) : 0;
+  const expiryPct = session ? Math.max(0, Math.min(100, Math.round((remainingMs / Math.max(1, sessionTotalMs)) * 100))) : 0;
 
   const copyCode = async () => {
     if (!session) return;
@@ -96,11 +165,11 @@ export const PairPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 ql-enter">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#111110] dark:border-[#F2F1EC] pb-5">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Pair device</h1>
-          <p className="mt-1.5 text-sm text-[#5A5852] dark:text-[#9A988F]">Scan the QR code or enter a temporary 6-character pairing code.</p>
+          <p className="mt-1.5 text-sm text-[#5A5852] dark:text-[#9A988F]">Generate a QR code to host, or scan/enter a 6-character code to join.</p>
         </div>
         <div className="font-mono text-xs text-[#5A5852] dark:text-[#9A988F]">
           {settings.deviceName} / <span className="uppercase">{signalState}</span>
@@ -146,12 +215,12 @@ export const PairPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <section className="lg:col-span-7 space-y-5">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-semibold text-xl">Session ticket</h2>
+            <h2 className="font-semibold text-xl">Host a session</h2>
             {session && <span className="font-mono text-xs tabular-nums text-[#5A5852] dark:text-[#9A988F]">TTL {formatCountdown(remainingMs)}</span>}
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-7 border border-[#D6D3CB] dark:border-[#2D2C27] bg-white dark:bg-[#171715] p-6">
             <div className="flex h-52 w-52 shrink-0 items-center justify-center bg-white p-3 border border-[#111110]">
-              {qrDataUrl ? <img src={qrDataUrl} alt="Quick Link pairing QR" className="h-full w-full object-contain" /> : <span className="font-mono text-xs text-[#5A5852] text-center">{isStarting ? 'Generating…' : session?.role === 'guest' ? 'Joined as guest' : 'Click Refresh'}</span>}
+              {qrDataUrl ? <img src={qrDataUrl} alt="Quick Link pairing QR" className="h-full w-full object-contain" /> : <span className="font-mono text-xs text-[#5A5852] text-center">{isStarting ? 'Generating…' : session?.role === 'guest' ? 'Joined as guest' : 'Click Generate code'}</span>}
             </div>
             <div className="flex-1 space-y-5 w-full">
               <div className="text-center sm:text-left">
@@ -166,11 +235,11 @@ export const PairPage: React.FC = () => {
                 </div>
               </div>
               <div className="h-1 w-full bg-[#EAE8E2] dark:bg-[#2D2C27]">
-                <div className="h-full bg-[#FF4F17] transition-all duration-500" style={{ width: `${expiryPct}%` }} />
+                <div className="h-full w-full bg-[#FF4F17] ql-progress-bar" style={{ transform: `scaleX(${expiryPct / 100})` }} />
               </div>
               <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
-                <button type="button" disabled={isStarting} onClick={() => { setIsStarting(true); void startHostingSession().finally(() => setIsStarting(false)); }} className="inline-flex items-center gap-2 border border-[#111110] dark:border-[#F2F1EC] px-4 py-2 font-mono text-xs min-h-[42px] disabled:opacity-40">
-                  <RefreshIcon className="w-3.5 h-3.5" /> Refresh
+                <button type="button" disabled={isStarting} onClick={() => { setIsStarting(true); void startHostingSession().then((s) => { if (s) setSessionTotalMs(Math.max(60_000, s.expiresAt - Date.now())); }).finally(() => setIsStarting(false)); }} className="inline-flex items-center gap-2 bg-[#FF4F17] text-white px-4 py-2 font-mono text-xs min-h-[42px] disabled:opacity-40">
+                  <RefreshIcon className="w-3.5 h-3.5" /> {session ? 'Refresh code' : 'Generate code'}
                 </button>
                 {session && (
                   <button type="button" onClick={() => void disconnectSession()} className="inline-flex items-center gap-2 px-4 py-2 font-mono text-xs text-[#DC2626] min-h-[42px]">
@@ -185,7 +254,7 @@ export const PairPage: React.FC = () => {
         <section className="lg:col-span-5 space-y-5">
           <div>
             <h2 className="font-semibold text-xl">Join another device</h2>
-            <p className="mt-1 text-sm text-[#5A5852] dark:text-[#9A988F]">Type or paste the 6-character code shown on the host device.</p>
+            <p className="mt-1 text-sm text-[#5A5852] dark:text-[#9A988F]">Type or paste the 6-character code shown on the host device, or scan its QR code.</p>
           </div>
           <form onSubmit={(e) => void handleJoin(e)} className="space-y-4">
             <CodeInput value={joinCode} onChange={setJoinCode} disabled={isJoining} />
@@ -193,6 +262,16 @@ export const PairPage: React.FC = () => {
               <span>{isJoining ? 'Connecting…' : 'Connect to peer'}</span>
               <ArrowRightIcon className="w-4 h-4" />
             </button>
+            {!scanning ? (
+              <button type="button" onClick={() => void startScanner()} className="w-full border border-[#D6D3CB] dark:border-[#2D2C27] px-5 py-3 font-mono text-xs min-h-[44px] hover:border-[#111110] dark:hover:border-[#F2F1EC]">
+                Scan QR with camera
+              </button>
+            ) : (
+              <div className="space-y-2 border border-[#FF4F17] p-3 bg-white dark:bg-[#171715]">
+                <video ref={videoRef} playsInline muted className="w-full aspect-square object-cover bg-black" />
+                <button type="button" onClick={stopScanner} className="w-full border border-[#D6D3CB] dark:border-[#2D2C27] py-2 font-mono text-xs">Stop scanner</button>
+              </div>
+            )}
           </form>
         </section>
       </div>
